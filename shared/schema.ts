@@ -1,0 +1,168 @@
+import { pgTable, text, serial, integer, boolean, json, timestamp } from "drizzle-orm/pg-core";
+import { createInsertSchema } from "drizzle-zod";
+import { z } from "zod";
+
+export const users = pgTable("users", {
+  id: serial("id").primaryKey(),
+  username: text("username").notNull().unique(),
+  password: text("password").notNull(),
+  displayName: text("display_name").notNull(),
+  email: text("email").notNull().unique(),
+  level: integer("level").default(1).notNull(),
+  xp: integer("xp").default(0).notNull(),
+  journeyStage: text("journey_stage").default("calling").notNull(),
+  profileImageUrl: text("profile_image_url"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertUserSchema = createInsertSchema(users)
+  .pick({
+    username: true,
+    password: true,
+    displayName: true,
+    email: true,
+  });
+
+export const pathfinderResults = pgTable("pathfinder_results", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").notNull().references(() => users.id),
+  strengthsData: json("strengths_data").$type<{
+    selfAwareness: number;
+    directionClarity: number;
+    emotionalIntelligence: number;
+    overallProgress: number;
+  }>(),
+  suggestedPaths: json("suggested_paths").$type<string[]>(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertPathfinderResultSchema = createInsertSchema(pathfinderResults)
+  .omit({ id: true, createdAt: true });
+
+export const quests = pgTable("quests", {
+  id: serial("id").primaryKey(),
+  title: text("title").notNull(),
+  description: text("description").notNull(),
+  xpReward: integer("xp_reward").notNull().default(10),
+  isDaily: boolean("is_daily").default(true).notNull(),
+  questType: text("quest_type").notNull(), // e.g., 'reflection', 'action', 'social'
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertQuestSchema = createInsertSchema(quests)
+  .omit({ id: true, createdAt: true });
+
+export const userQuests = pgTable("user_quests", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").notNull().references(() => users.id),
+  questId: integer("quest_id").notNull().references(() => quests.id),
+  completed: boolean("completed").default(false).notNull(),
+  completedAt: timestamp("completed_at"),
+  assignedAt: timestamp("assigned_at").defaultNow().notNull(),
+});
+
+export const insertUserQuestSchema = createInsertSchema(userQuests)
+  .omit({ id: true, completedAt: true, assignedAt: true });
+
+export const achievements = pgTable("achievements", {
+  id: serial("id").primaryKey(),
+  title: text("title").notNull(),
+  description: text("description").notNull(),
+  icon: text("icon").notNull(), // icon name from font-awesome
+  xpReward: integer("xp_reward").notNull().default(25),
+  achievementType: text("achievement_type").notNull(), // e.g., 'journey', 'social', 'quest'
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertAchievementSchema = createInsertSchema(achievements)
+  .omit({ id: true, createdAt: true });
+
+export const userAchievements = pgTable("user_achievements", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").notNull().references(() => users.id),
+  achievementId: integer("achievement_id").notNull().references(() => achievements.id),
+  unlockedAt: timestamp("unlocked_at").defaultNow().notNull(),
+});
+
+export const insertUserAchievementSchema = createInsertSchema(userAchievements)
+  .omit({ id: true, unlockedAt: true });
+
+export const journalEntries = pgTable("journal_entries", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").notNull().references(() => users.id),
+  title: text("title").notNull(),
+  content: text("content").notNull(),
+  prompt: text("prompt"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const insertJournalEntrySchema = createInsertSchema(journalEntries)
+  .omit({ id: true, createdAt: true, updatedAt: true });
+
+export const aiConversations = pgTable("ai_conversations", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").notNull().references(() => users.id),
+  messages: json("messages").$type<{ role: string; content: string }[]>().notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const insertAiConversationSchema = createInsertSchema(aiConversations)
+  .omit({ id: true, createdAt: true, updatedAt: true });
+
+export const communityPosts = pgTable("community_posts", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").notNull().references(() => users.id),
+  title: text("title").notNull(),
+  content: text("content").notNull(),
+  likes: integer("likes").default(0).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const insertCommunityPostSchema = createInsertSchema(communityPosts)
+  .omit({ id: true, likes: true, createdAt: true, updatedAt: true });
+
+export const communityComments = pgTable("community_comments", {
+  id: serial("id").primaryKey(),
+  postId: integer("post_id").notNull().references(() => communityPosts.id),
+  userId: integer("user_id").notNull().references(() => users.id),
+  content: text("content").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const insertCommunityCommentSchema = createInsertSchema(communityComments)
+  .omit({ id: true, createdAt: true, updatedAt: true });
+
+// Define types based on schemas
+export type User = typeof users.$inferSelect;
+export type InsertUser = z.infer<typeof insertUserSchema>;
+
+export type PathfinderResult = typeof pathfinderResults.$inferSelect;
+export type InsertPathfinderResult = z.infer<typeof insertPathfinderResultSchema>;
+
+export type Quest = typeof quests.$inferSelect;
+export type InsertQuest = z.infer<typeof insertQuestSchema>;
+
+export type UserQuest = typeof userQuests.$inferSelect;
+export type InsertUserQuest = z.infer<typeof insertUserQuestSchema>;
+
+export type Achievement = typeof achievements.$inferSelect;
+export type InsertAchievement = z.infer<typeof insertAchievementSchema>;
+
+export type UserAchievement = typeof userAchievements.$inferSelect;
+export type InsertUserAchievement = z.infer<typeof insertUserAchievementSchema>;
+
+export type JournalEntry = typeof journalEntries.$inferSelect;
+export type InsertJournalEntry = z.infer<typeof insertJournalEntrySchema>;
+
+export type AiConversation = typeof aiConversations.$inferSelect;
+export type InsertAiConversation = z.infer<typeof insertAiConversationSchema>;
+
+export type CommunityPost = typeof communityPosts.$inferSelect;
+export type InsertCommunityPost = z.infer<typeof insertCommunityPostSchema>;
+
+export type CommunityComment = typeof communityComments.$inferSelect;
+export type InsertCommunityComment = z.infer<typeof insertCommunityCommentSchema>;

@@ -1,0 +1,533 @@
+import { 
+  User, InsertUser, 
+  PathfinderResult, InsertPathfinderResult,
+  Quest, InsertQuest, 
+  UserQuest, InsertUserQuest,
+  Achievement, InsertAchievement,
+  UserAchievement, InsertUserAchievement,
+  JournalEntry, InsertJournalEntry,
+  AiConversation, InsertAiConversation,
+  CommunityPost, InsertCommunityPost,
+  CommunityComment, InsertCommunityComment 
+} from "@shared/schema";
+import session from "express-session";
+import createMemoryStore from "memorystore";
+
+const MemoryStore = createMemoryStore(session);
+
+export interface IStorage {
+  // User methods
+  getUser(id: number): Promise<User | undefined>;
+  getUserByUsername(username: string): Promise<User | undefined>;
+  getUserByEmail(email: string): Promise<User | undefined>;
+  createUser(user: InsertUser): Promise<User>;
+  updateUserXP(userId: number, xpAmount: number): Promise<User>;
+  updateUserJourneyStage(userId: number, stage: string): Promise<User>;
+  
+  // Pathfinder results methods
+  createPathfinderResult(result: InsertPathfinderResult): Promise<PathfinderResult>;
+  getPathfinderResultByUserId(userId: number): Promise<PathfinderResult | undefined>;
+  
+  // Quest methods
+  createQuest(quest: InsertQuest): Promise<Quest>;
+  getQuests(): Promise<Quest[]>;
+  getDailyQuests(): Promise<Quest[]>;
+  getQuestById(id: number): Promise<Quest | undefined>;
+  
+  // User quest methods
+  assignQuestToUser(userQuest: InsertUserQuest): Promise<UserQuest>;
+  getUserQuests(userId: number): Promise<(UserQuest & { quest: Quest })[]>;
+  completeUserQuest(userId: number, questId: number): Promise<UserQuest>;
+  
+  // Achievement methods
+  createAchievement(achievement: InsertAchievement): Promise<Achievement>; 
+  getAchievements(): Promise<Achievement[]>;
+  getAchievementById(id: number): Promise<Achievement | undefined>;
+  
+  // User achievement methods
+  unlockAchievement(userAchievement: InsertUserAchievement): Promise<UserAchievement>;
+  getUserAchievements(userId: number): Promise<(UserAchievement & { achievement: Achievement })[]>;
+  
+  // Journal methods
+  createJournalEntry(entry: InsertJournalEntry): Promise<JournalEntry>;
+  getUserJournalEntries(userId: number): Promise<JournalEntry[]>;
+  getJournalEntryById(id: number): Promise<JournalEntry | undefined>;
+  updateJournalEntry(id: number, content: string, title: string): Promise<JournalEntry>;
+  
+  // AI conversation methods
+  createOrUpdateAiConversation(conversation: InsertAiConversation): Promise<AiConversation>;
+  getAiConversationByUserId(userId: number): Promise<AiConversation | undefined>;
+  
+  // Community methods
+  createCommunityPost(post: InsertCommunityPost): Promise<CommunityPost>;
+  getCommunityPosts(): Promise<(CommunityPost & { user: User })[]>;
+  getCommunityPostById(id: number): Promise<(CommunityPost & { user: User }) | undefined>;
+  likeCommunityPost(id: number): Promise<CommunityPost>;
+  
+  // Comment methods
+  createCommunityComment(comment: InsertCommunityComment): Promise<CommunityComment>;
+  getCommentsByPostId(postId: number): Promise<(CommunityComment & { user: User })[]>;
+  
+  // Session store
+  sessionStore: session.SessionStore;
+}
+
+export class MemStorage implements IStorage {
+  private users: Map<number, User>;
+  private pathfinderResults: Map<number, PathfinderResult>;
+  private quests: Map<number, Quest>;
+  private userQuests: Map<number, UserQuest>;
+  private achievements: Map<number, Achievement>;
+  private userAchievements: Map<number, UserAchievement>;
+  private journalEntries: Map<number, JournalEntry>;
+  private aiConversations: Map<number, AiConversation>;
+  private communityPosts: Map<number, CommunityPost>;
+  private communityComments: Map<number, CommunityComment>;
+  
+  sessionStore: session.SessionStore;
+  currentUserId: number;
+  currentPathfinderResultId: number;
+  currentQuestId: number;
+  currentUserQuestId: number;
+  currentAchievementId: number;
+  currentUserAchievementId: number;
+  currentJournalEntryId: number;
+  currentAiConversationId: number;
+  currentCommunityPostId: number;
+  currentCommunityCommentId: number;
+
+  constructor() {
+    this.users = new Map();
+    this.pathfinderResults = new Map();
+    this.quests = new Map();
+    this.userQuests = new Map();
+    this.achievements = new Map();
+    this.userAchievements = new Map();
+    this.journalEntries = new Map();
+    this.aiConversations = new Map();
+    this.communityPosts = new Map();
+    this.communityComments = new Map();
+    
+    this.sessionStore = new MemoryStore({
+      checkPeriod: 86400000, // 24h, clear expired sessions
+    });
+    
+    this.currentUserId = 1;
+    this.currentPathfinderResultId = 1;
+    this.currentQuestId = 1;
+    this.currentUserQuestId = 1;
+    this.currentAchievementId = 1;
+    this.currentUserAchievementId = 1;
+    this.currentJournalEntryId = 1;
+    this.currentAiConversationId = 1;
+    this.currentCommunityPostId = 1;
+    this.currentCommunityCommentId = 1;
+    
+    this.initializeData();
+  }
+  
+  // Initialize sample quests and achievements
+  private initializeData() {
+    // Create some quests
+    const quests = [
+      {
+        title: 'Daily reflection journal entry',
+        description: 'Write about a time you felt truly confident',
+        xpReward: 15,
+        isDaily: true,
+        questType: 'reflection'
+      },
+      {
+        title: 'Complete strengths assessment',
+        description: 'Finish Part 2 of the Pathfinder Quiz',
+        xpReward: 25,
+        isDaily: true,
+        questType: 'assessment'
+      },
+      {
+        title: 'Connect with a mentor',
+        description: 'Reach out to one community mentor',
+        xpReward: 30,
+        isDaily: true,
+        questType: 'social'
+      }
+    ];
+    
+    quests.forEach(quest => {
+      this.createQuest(quest);
+    });
+    
+    // Create some achievements
+    const achievements = [
+      {
+        title: 'Self-Discovery Pioneer',
+        description: 'Completed your first full self-assessment',
+        icon: 'lightbulb',
+        xpReward: 50,
+        achievementType: 'assessment'
+      },
+      {
+        title: 'Consistent Journaler',
+        description: 'Maintained a 5-day journaling streak',
+        icon: 'book-open',
+        xpReward: 35,
+        achievementType: 'journal'
+      },
+      {
+        title: 'Community Contributor',
+        description: 'Participated in your first group discussion',
+        icon: 'users',
+        xpReward: 25,
+        achievementType: 'social'
+      }
+    ];
+    
+    achievements.forEach(achievement => {
+      this.createAchievement(achievement);
+    });
+  }
+  
+  // User methods
+  async getUser(id: number): Promise<User | undefined> {
+    return this.users.get(id);
+  }
+
+  async getUserByUsername(username: string): Promise<User | undefined> {
+    return Array.from(this.users.values()).find(
+      (user) => user.username === username,
+    );
+  }
+  
+  async getUserByEmail(email: string): Promise<User | undefined> {
+    return Array.from(this.users.values()).find(
+      (user) => user.email === email,
+    );
+  }
+
+  async createUser(insertUser: InsertUser): Promise<User> {
+    const id = this.currentUserId++;
+    const user: User = { 
+      ...insertUser, 
+      id,
+      level: 1,
+      xp: 0,
+      journeyStage: 'calling',
+      profileImageUrl: null,
+      createdAt: new Date()
+    };
+    this.users.set(id, user);
+    return user;
+  }
+  
+  async updateUserXP(userId: number, xpAmount: number): Promise<User> {
+    const user = await this.getUser(userId);
+    if (!user) throw new Error("User not found");
+    
+    user.xp += xpAmount;
+    
+    // Simple leveling logic (level = 1 + floor(xp/100))
+    const newLevel = 1 + Math.floor(user.xp / 100);
+    if (newLevel > user.level) {
+      user.level = newLevel;
+    }
+    
+    this.users.set(userId, user);
+    return user;
+  }
+  
+  async updateUserJourneyStage(userId: number, stage: string): Promise<User> {
+    const user = await this.getUser(userId);
+    if (!user) throw new Error("User not found");
+    
+    user.journeyStage = stage;
+    this.users.set(userId, user);
+    return user;
+  }
+  
+  // Pathfinder methods
+  async createPathfinderResult(insertResult: InsertPathfinderResult): Promise<PathfinderResult> {
+    const id = this.currentPathfinderResultId++;
+    const result: PathfinderResult = {
+      ...insertResult,
+      id,
+      createdAt: new Date()
+    };
+    this.pathfinderResults.set(id, result);
+    return result;
+  }
+  
+  async getPathfinderResultByUserId(userId: number): Promise<PathfinderResult | undefined> {
+    return Array.from(this.pathfinderResults.values()).find(
+      (result) => result.userId === userId,
+    );
+  }
+  
+  // Quest methods
+  async createQuest(insertQuest: InsertQuest): Promise<Quest> {
+    const id = this.currentQuestId++;
+    const quest: Quest = {
+      ...insertQuest,
+      id,
+      createdAt: new Date()
+    };
+    this.quests.set(id, quest);
+    return quest;
+  }
+  
+  async getQuests(): Promise<Quest[]> {
+    return Array.from(this.quests.values());
+  }
+  
+  async getDailyQuests(): Promise<Quest[]> {
+    return Array.from(this.quests.values()).filter(
+      (quest) => quest.isDaily === true,
+    );
+  }
+  
+  async getQuestById(id: number): Promise<Quest | undefined> {
+    return this.quests.get(id);
+  }
+  
+  // User quest methods
+  async assignQuestToUser(insertUserQuest: InsertUserQuest): Promise<UserQuest> {
+    const id = this.currentUserQuestId++;
+    const userQuest: UserQuest = {
+      ...insertUserQuest,
+      id,
+      completed: false,
+      completedAt: null,
+      assignedAt: new Date()
+    };
+    this.userQuests.set(id, userQuest);
+    return userQuest;
+  }
+  
+  async getUserQuests(userId: number): Promise<(UserQuest & { quest: Quest })[]> {
+    const userQuestsArray = Array.from(this.userQuests.values()).filter(
+      (userQuest) => userQuest.userId === userId,
+    );
+    
+    return userQuestsArray.map(userQuest => {
+      const quest = this.quests.get(userQuest.questId);
+      if (!quest) throw new Error(`Quest with id ${userQuest.questId} not found`);
+      return { ...userQuest, quest };
+    });
+  }
+  
+  async completeUserQuest(userId: number, questId: number): Promise<UserQuest> {
+    const userQuest = Array.from(this.userQuests.values()).find(
+      (uq) => uq.userId === userId && uq.questId === questId && !uq.completed,
+    );
+    
+    if (!userQuest) throw new Error("User quest not found or already completed");
+    
+    userQuest.completed = true;
+    userQuest.completedAt = new Date();
+    this.userQuests.set(userQuest.id, userQuest);
+    
+    // Reward user with XP
+    const quest = await this.getQuestById(questId);
+    if (quest) {
+      await this.updateUserXP(userId, quest.xpReward);
+    }
+    
+    return userQuest;
+  }
+  
+  // Achievement methods
+  async createAchievement(insertAchievement: InsertAchievement): Promise<Achievement> {
+    const id = this.currentAchievementId++;
+    const achievement: Achievement = {
+      ...insertAchievement,
+      id,
+      createdAt: new Date()
+    };
+    this.achievements.set(id, achievement);
+    return achievement;
+  }
+  
+  async getAchievements(): Promise<Achievement[]> {
+    return Array.from(this.achievements.values());
+  }
+  
+  async getAchievementById(id: number): Promise<Achievement | undefined> {
+    return this.achievements.get(id);
+  }
+  
+  // User achievement methods
+  async unlockAchievement(insertUserAchievement: InsertUserAchievement): Promise<UserAchievement> {
+    // Check if already unlocked
+    const existing = Array.from(this.userAchievements.values()).find(
+      (ua) => ua.userId === insertUserAchievement.userId && ua.achievementId === insertUserAchievement.achievementId,
+    );
+    
+    if (existing) return existing;
+    
+    const id = this.currentUserAchievementId++;
+    const userAchievement: UserAchievement = {
+      ...insertUserAchievement,
+      id,
+      unlockedAt: new Date()
+    };
+    this.userAchievements.set(id, userAchievement);
+    
+    // Reward user with XP
+    const achievement = await this.getAchievementById(insertUserAchievement.achievementId);
+    if (achievement) {
+      await this.updateUserXP(insertUserAchievement.userId, achievement.xpReward);
+    }
+    
+    return userAchievement;
+  }
+  
+  async getUserAchievements(userId: number): Promise<(UserAchievement & { achievement: Achievement })[]> {
+    const userAchievementsArray = Array.from(this.userAchievements.values()).filter(
+      (userAchievement) => userAchievement.userId === userId,
+    );
+    
+    return userAchievementsArray.map(userAchievement => {
+      const achievement = this.achievements.get(userAchievement.achievementId);
+      if (!achievement) throw new Error(`Achievement with id ${userAchievement.achievementId} not found`);
+      return { ...userAchievement, achievement };
+    });
+  }
+  
+  // Journal methods
+  async createJournalEntry(insertEntry: InsertJournalEntry): Promise<JournalEntry> {
+    const id = this.currentJournalEntryId++;
+    const now = new Date();
+    const entry: JournalEntry = {
+      ...insertEntry,
+      id,
+      createdAt: now,
+      updatedAt: now
+    };
+    this.journalEntries.set(id, entry);
+    return entry;
+  }
+  
+  async getUserJournalEntries(userId: number): Promise<JournalEntry[]> {
+    return Array.from(this.journalEntries.values())
+      .filter((entry) => entry.userId === userId)
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()); // newest first
+  }
+  
+  async getJournalEntryById(id: number): Promise<JournalEntry | undefined> {
+    return this.journalEntries.get(id);
+  }
+  
+  async updateJournalEntry(id: number, content: string, title: string): Promise<JournalEntry> {
+    const entry = await this.getJournalEntryById(id);
+    if (!entry) throw new Error("Journal entry not found");
+    
+    entry.content = content;
+    entry.title = title;
+    entry.updatedAt = new Date();
+    
+    this.journalEntries.set(id, entry);
+    return entry;
+  }
+  
+  // AI conversation methods
+  async createOrUpdateAiConversation(insertConversation: InsertAiConversation): Promise<AiConversation> {
+    // Check if user already has a conversation
+    const existingConversation = await this.getAiConversationByUserId(insertConversation.userId);
+    
+    if (existingConversation) {
+      existingConversation.messages = insertConversation.messages;
+      existingConversation.updatedAt = new Date();
+      this.aiConversations.set(existingConversation.id, existingConversation);
+      return existingConversation;
+    } else {
+      const id = this.currentAiConversationId++;
+      const now = new Date();
+      const conversation: AiConversation = {
+        ...insertConversation,
+        id,
+        createdAt: now,
+        updatedAt: now
+      };
+      this.aiConversations.set(id, conversation);
+      return conversation;
+    }
+  }
+  
+  async getAiConversationByUserId(userId: number): Promise<AiConversation | undefined> {
+    return Array.from(this.aiConversations.values()).find(
+      (conversation) => conversation.userId === userId,
+    );
+  }
+  
+  // Community post methods
+  async createCommunityPost(insertPost: InsertCommunityPost): Promise<CommunityPost> {
+    const id = this.currentCommunityPostId++;
+    const now = new Date();
+    const post: CommunityPost = {
+      ...insertPost,
+      id,
+      likes: 0,
+      createdAt: now,
+      updatedAt: now
+    };
+    this.communityPosts.set(id, post);
+    return post;
+  }
+  
+  async getCommunityPosts(): Promise<(CommunityPost & { user: User })[]> {
+    const posts = Array.from(this.communityPosts.values())
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()); // newest first
+    
+    return posts.map(post => {
+      const user = this.users.get(post.userId);
+      if (!user) throw new Error(`User with id ${post.userId} not found`);
+      return { ...post, user };
+    });
+  }
+  
+  async getCommunityPostById(id: number): Promise<(CommunityPost & { user: User }) | undefined> {
+    const post = this.communityPosts.get(id);
+    if (!post) return undefined;
+    
+    const user = this.users.get(post.userId);
+    if (!user) throw new Error(`User with id ${post.userId} not found`);
+    
+    return { ...post, user };
+  }
+  
+  async likeCommunityPost(id: number): Promise<CommunityPost> {
+    const post = this.communityPosts.get(id);
+    if (!post) throw new Error("Post not found");
+    
+    post.likes += 1;
+    this.communityPosts.set(id, post);
+    return post;
+  }
+  
+  // Comment methods
+  async createCommunityComment(insertComment: InsertCommunityComment): Promise<CommunityComment> {
+    const id = this.currentCommunityCommentId++;
+    const now = new Date();
+    const comment: CommunityComment = {
+      ...insertComment,
+      id,
+      createdAt: now,
+      updatedAt: now
+    };
+    this.communityComments.set(id, comment);
+    return comment;
+  }
+  
+  async getCommentsByPostId(postId: number): Promise<(CommunityComment & { user: User })[]> {
+    const comments = Array.from(this.communityComments.values())
+      .filter((comment) => comment.postId === postId)
+      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()); // oldest first
+    
+    return comments.map(comment => {
+      const user = this.users.get(comment.userId);
+      if (!user) throw new Error(`User with id ${comment.userId} not found`);
+      return { ...comment, user };
+    });
+  }
+}
+
+export const storage = new MemStorage();

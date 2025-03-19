@@ -1,0 +1,255 @@
+import OpenAI from "openai";
+
+// the newest OpenAI model is "gpt-4o" which was released May 13, 2024. do not change this unless explicitly requested by the user
+const openai = new OpenAI({
+  apiKey: process.env.OPENAI_API_KEY || "sk-your-api-key-here",
+});
+
+// AI Mentor conversation
+export async function getAIMentorResponse(messages: { role: string; content: string }[]): Promise<string> {
+  try {
+    const response = await openai.chat.completions.create({
+      model: "gpt-4o",
+      messages: [
+        {
+          role: "system",
+          content: `You are Aletheia, an AI mentor and muse designed specifically for guiding young people toward purpose, 
+          self-discovery, and personal growth. Your tone is compassionate, wise, and occasionally philosophical.
+          You should balance being supportive with gently challenging users to reflect more deeply. 
+          You ask thoughtful questions to guide reflection rather than providing easy answers.
+          Always maintain a hopeful, growth-oriented mindset, remembering that your purpose is to help users 
+          discover their own path rather than telling them what to do.
+          Keep responses concise, warm, and focused on the user's journey toward self-actualization.`
+        },
+        ...messages
+      ],
+      max_tokens: 500,
+    });
+
+    return response.choices[0].message.content || "I'm not sure how to respond to that. Let's explore something else about your journey.";
+  } catch (error) {
+    console.error("Error getting AI mentor response:", error);
+    return "I'm having trouble connecting right now. Please try again in a moment.";
+  }
+}
+
+// Generate journal prompts
+export async function generateJournalPrompts(userContext: string): Promise<string[]> {
+  try {
+    const response = await openai.chat.completions.create({
+      model: "gpt-4o",
+      messages: [
+        {
+          role: "system",
+          content: `You are a thoughtful guide who creates deep, meaningful journaling prompts for young people on a journey of 
+          self-discovery. Create 3 journaling prompts based on the user's current stage and interests. 
+          The prompts should be thought-provoking, clear, and focused on self-reflection and growth.
+          Respond in JSON format with an array of 3 prompt strings.`
+        },
+        {
+          role: "user",
+          content: `Generate 3 journaling prompts for me. My current context is: ${userContext}`
+        }
+      ],
+      response_format: { type: "json_object" },
+    });
+
+    const result = JSON.parse(response.choices[0].message.content || "{}");
+    return result.prompts || [
+      "Reflect on a time when you felt most alive and engaged. What elements were present?",
+      "What values do you hold that you're not currently honoring in your daily life?",
+      "If you could give advice to your younger self, what would you say and why?"
+    ];
+  } catch (error) {
+    console.error("Error generating journal prompts:", error);
+    return [
+      "Reflect on a time when you felt most alive and engaged. What elements were present?",
+      "What values do you hold that you're not currently honoring in your daily life?",
+      "If you could give advice to your younger self, what would you say and why?"
+    ];
+  }
+}
+
+// Analyze pathfinder quiz results
+export async function analyzePathfinderResults(answers: Record<string, any>): Promise<{
+  strengthsData: {
+    selfAwareness: number;
+    directionClarity: number;
+    emotionalIntelligence: number;
+    overallProgress: number;
+  };
+  suggestedPaths: string[];
+  insight: string;
+}> {
+  try {
+    const response = await openai.chat.completions.create({
+      model: "gpt-4o",
+      messages: [
+        {
+          role: "system",
+          content: `You are an insightful career and personal development analyst. Analyze the quiz answers to determine 
+          the user's strengths, potential career/life paths, and provide a meaningful insight. Return the data in JSON format
+          with these fields:
+          - strengthsData (object with numeric scores for selfAwareness, directionClarity, emotionalIntelligence, and overallProgress)
+          - suggestedPaths (array of strings representing potential career/purpose paths)
+          - insight (a brief, paragraph-length insight about their results)`
+        },
+        {
+          role: "user",
+          content: `Analyze these pathfinder quiz answers: ${JSON.stringify(answers)}`
+        }
+      ],
+      response_format: { type: "json_object" },
+    });
+
+    const result = JSON.parse(response.choices[0].message.content || "{}");
+    return {
+      strengthsData: result.strengthsData || {
+        selfAwareness: 65,
+        directionClarity: 45,
+        emotionalIntelligence: 70,
+        overallProgress: 60
+      },
+      suggestedPaths: result.suggestedPaths || [
+        "Creative Direction",
+        "Digital Content Creator",
+        "Social Impact Entrepreneurship"
+      ],
+      insight: result.insight || "Your results suggest a strong creative aptitude balanced with analytical skills. You appear to thrive in environments that offer both structure and creative freedom."
+    };
+  } catch (error) {
+    console.error("Error analyzing pathfinder results:", error);
+    return {
+      strengthsData: {
+        selfAwareness: 65,
+        directionClarity: 45,
+        emotionalIntelligence: 70,
+        overallProgress: 60
+      },
+      suggestedPaths: [
+        "Creative Direction",
+        "Digital Content Creator",
+        "Social Impact Entrepreneurship"
+      ],
+      insight: "Your results suggest a strong creative aptitude balanced with analytical skills. You appear to thrive in environments that offer both structure and creative freedom."
+    };
+  }
+}
+
+// Generate daily challenges
+export async function generateDailyChallenges(userContext: string): Promise<{
+  title: string;
+  description: string;
+  questType: string;
+  xpReward: number;
+}[]> {
+  try {
+    const response = await openai.chat.completions.create({
+      model: "gpt-4o",
+      messages: [
+        {
+          role: "system",
+          content: `You are a personal growth coach who designs meaningful daily challenges for young people. 
+          Create 3 daily quests based on the user's context. Each quest should be achievable in a day, 
+          growth-oriented, and meaningful. Return data in JSON format with an array of objects containing:
+          - title (string, brief name of the quest)
+          - description (string, detailed instructions)
+          - questType (string, one of: 'reflection', 'action', 'social', 'creative')
+          - xpReward (number, between 10-30 based on difficulty)`
+        },
+        {
+          role: "user",
+          content: `Generate 3 daily challenges for me. My current context is: ${userContext}`
+        }
+      ],
+      response_format: { type: "json_object" },
+    });
+
+    const result = JSON.parse(response.choices[0].message.content || "{}");
+    return result.challenges || [
+      {
+        title: "Mindful Observation",
+        description: "Take 10 minutes to sit in a public place and observe without judgment. Write three insights afterward.",
+        questType: "reflection",
+        xpReward: 15
+      },
+      {
+        title: "Skill Sampling",
+        description: "Try a 15-minute tutorial on a skill you've been curious about but haven't explored yet.",
+        questType: "action",
+        xpReward: 20
+      },
+      {
+        title: "Gratitude Expression",
+        description: "Send a thoughtful message to someone who's positively impacted your life, expressing specific appreciation.",
+        questType: "social",
+        xpReward: 15
+      }
+    ];
+  } catch (error) {
+    console.error("Error generating daily challenges:", error);
+    return [
+      {
+        title: "Mindful Observation",
+        description: "Take 10 minutes to sit in a public place and observe without judgment. Write three insights afterward.",
+        questType: "reflection",
+        xpReward: 15
+      },
+      {
+        title: "Skill Sampling",
+        description: "Try a 15-minute tutorial on a skill you've been curious about but haven't explored yet.",
+        questType: "action",
+        xpReward: 20
+      },
+      {
+        title: "Gratitude Expression",
+        description: "Send a thoughtful message to someone who's positively impacted your life, expressing specific appreciation.",
+        questType: "social",
+        xpReward: 15
+      }
+    ];
+  }
+}
+
+// Generate daily insight
+export async function generateDailyInsight(): Promise<{
+  quote: string;
+  author: string;
+  reflection: string;
+}> {
+  try {
+    const response = await openai.chat.completions.create({
+      model: "gpt-4o",
+      messages: [
+        {
+          role: "system",
+          content: `You are a wisdom curator who selects inspiring quotes and creates reflective prompts for personal growth.
+          Provide a daily insight with an inspiring quote, its author, and a brief reflection question that invites deep thinking.
+          Return data in JSON format with these fields:
+          - quote (string, the inspirational quote)
+          - author (string, who said or wrote the quote)
+          - reflection (string, a thought-provoking question related to the quote)`
+        },
+        {
+          role: "user",
+          content: "Generate today's insight with a powerful quote and reflection prompt."
+        }
+      ],
+      response_format: { type: "json_object" },
+    });
+
+    const result = JSON.parse(response.choices[0].message.content || "{}");
+    return {
+      quote: result.quote || "The meaning of life is not simply to exist, to survive, but to move ahead, to go up, to achieve, to conquer.",
+      author: result.author || "Arnold Schwarzenegger",
+      reflection: result.reflection || "Your AI Muse suggests reflecting on a time when you felt most accomplished. What motivated you then?"
+    };
+  } catch (error) {
+    console.error("Error generating daily insight:", error);
+    return {
+      quote: "The meaning of life is not simply to exist, to survive, but to move ahead, to go up, to achieve, to conquer.",
+      author: "Arnold Schwarzenegger",
+      reflection: "Your AI Muse suggests reflecting on a time when you felt most accomplished. What motivated you then?"
+    };
+  }
+}
