@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { PaperPlaneIcon, Loader2 } from "lucide-react";
+import { Send, Loader2 } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { ConversationMessage } from "@/lib/openai";
 
@@ -137,7 +137,7 @@ export default function ChatInterface({
             {isTyping ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
-              <PaperPlaneIcon className="h-4 w-4" />
+              <Send className="h-4 w-4" />
             )}
           </Button>
         </form>

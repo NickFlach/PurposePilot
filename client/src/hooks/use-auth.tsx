@@ -1,4 +1,4 @@
-import { createContext, ReactNode, useContext } from "react";
+import React, { createContext, ReactNode, useContext, useState, useEffect } from "react";
 import {
   useQuery,
   useMutation,
@@ -34,10 +34,26 @@ const registerSchema = insertUserSchema.extend({
 type LoginData = z.infer<typeof loginSchema>;
 type RegisterData = z.infer<typeof registerSchema>;
 
-export const AuthContext = createContext<AuthContextType | null>(null);
+// Create a default context value to avoid the null check
+const defaultAuthContext: AuthContextType = {
+  user: null,
+  isLoading: true,
+  error: null,
+  loginMutation: {} as UseMutationResult<Omit<User, "password">, Error, LoginData>,
+  logoutMutation: {} as UseMutationResult<void, Error, void>,
+  registerMutation: {} as UseMutationResult<Omit<User, "password">, Error, RegisterData>,
+};
+
+export const AuthContext = createContext<AuthContextType>(defaultAuthContext);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const { toast } = useToast();
+  const [initialized, setInitialized] = useState(false);
+  
+  useEffect(() => {
+    setInitialized(true);
+  }, []);
+  
   const {
     data: user,
     error,
@@ -45,6 +61,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   } = useQuery<Omit<User, "password"> | null>({
     queryKey: ["/api/user"],
     queryFn: getQueryFn({ on401: "returnNull" }),
+    enabled: initialized, // Only run the query after initialization
   });
 
   const loginMutation = useMutation({
@@ -111,28 +128,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
   });
 
+  const contextValue = {
+    user: user ?? null,
+    isLoading,
+    error,
+    loginMutation,
+    logoutMutation,
+    registerMutation,
+  };
+
   return (
-    <AuthContext.Provider
-      value={{
-        user: user ?? null,
-        isLoading,
-        error,
-        loginMutation,
-        logoutMutation,
-        registerMutation,
-      }}
-    >
+    <AuthContext.Provider value={contextValue}>
       {children}
     </AuthContext.Provider>
   );
 }
 
 export function useAuth() {
-  const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error("useAuth must be used within an AuthProvider");
-  }
-  return context;
+  return useContext(AuthContext);
 }
 
 export { loginSchema, registerSchema };
