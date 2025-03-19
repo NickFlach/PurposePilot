@@ -1,4 +1,4 @@
-import React, { createContext, ReactNode, useContext, useState, useEffect } from "react";
+import React, { createContext, ReactNode, useContext } from "react";
 import {
   useQuery,
   useMutation,
@@ -37,7 +37,7 @@ type RegisterData = z.infer<typeof registerSchema>;
 // Create a default context value to avoid the null check
 const defaultAuthContext: AuthContextType = {
   user: null,
-  isLoading: true,
+  isLoading: false,
   error: null,
   loginMutation: {} as UseMutationResult<Omit<User, "password">, Error, LoginData>,
   logoutMutation: {} as UseMutationResult<void, Error, void>,
@@ -48,12 +48,8 @@ export const AuthContext = createContext<AuthContextType>(defaultAuthContext);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const { toast } = useToast();
-  const [initialized, setInitialized] = useState(false);
   
-  useEffect(() => {
-    setInitialized(true);
-  }, []);
-  
+  // Use returnNull for 401 responses to handle unauthenticated users gracefully
   const {
     data: user,
     error,
@@ -61,7 +57,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   } = useQuery<Omit<User, "password"> | null>({
     queryKey: ["/api/user"],
     queryFn: getQueryFn({ on401: "returnNull" }),
-    enabled: initialized, // Only run the query after initialization
+    retry: false,
+    refetchOnWindowFocus: false,
   });
 
   const loginMutation = useMutation({
@@ -128,17 +125,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
   });
 
-  const contextValue = {
-    user: user ?? null,
-    isLoading,
-    error,
-    loginMutation,
-    logoutMutation,
-    registerMutation,
-  };
-
   return (
-    <AuthContext.Provider value={contextValue}>
+    <AuthContext.Provider
+      value={{
+        user: user ?? null,
+        isLoading,
+        error,
+        loginMutation,
+        logoutMutation,
+        registerMutation,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );

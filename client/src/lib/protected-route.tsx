@@ -10,28 +10,29 @@ export function ProtectedRoute({
   path: string;
   component: React.ComponentType;
 }) {
-  const auth = useAuth();
-  const { user, isLoading } = auth;
-
-  const renderContent = () => {
-    if (isLoading) {
-      return (
-        <div className="flex items-center justify-center min-h-screen">
-          <Loader2 className="h-8 w-8 animate-spin text-primary" />
-        </div>
-      );
-    }
-    
-    if (!user) {
-      return <Redirect to="/auth" />;
-    }
-    
-    return <Component />;
-  };
+  const { user, isLoading } = useAuth();
 
   return (
     <Route path={path}>
-      {renderContent()}
+      {() => {
+        // Show loading spinner while checking auth status
+        if (isLoading) {
+          return (
+            <div className="flex flex-col items-center justify-center min-h-screen bg-background">
+              <Loader2 className="h-12 w-12 animate-spin text-primary mb-4" />
+              <p className="text-muted-foreground">Loading your journey...</p>
+            </div>
+          );
+        }
+        
+        // Redirect to auth page if not authenticated
+        if (!user) {
+          return <Redirect to="/auth" />;
+        }
+        
+        // Render the protected component if authenticated
+        return <Component />;
+      }}
     </Route>
   );
 }
