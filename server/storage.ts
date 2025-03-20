@@ -277,11 +277,14 @@ export class MemStorage implements IStorage {
     const result: PathfinderResult = {
       ...insertResult,
       id,
+      userId: insertResult.userId,
+      assessmentType: insertResult.assessmentType || 'core-values', // Provide a default value
       createdAt: new Date(),
       strengthsData: insertResult.strengthsData || null,
       suggestedPaths: this.ensureSuggestedPaths(insertResult.suggestedPaths),
       insight: insertResult.insight || null,
-      completionCount: insertResult.completionCount || 1
+      completionCount: insertResult.completionCount || 1,
+      growthMetrics: insertResult.growthMetrics || null // Ensure growthMetrics is properly initialized
     };
     this.pathfinderResults.set(id, result);
     return result;
@@ -368,7 +371,7 @@ export class MemStorage implements IStorage {
         const categoryData = insights[category];
         if (Array.isArray(categoryData)) {
           // Ensure all items are strings
-          result[category] = categoryData.map(item => String(item));
+          result[category] = categoryData.map((item: any) => String(item));
         } else {
           result[category] = [];
         }
