@@ -32,6 +32,8 @@ export default function AiMentorPage() {
     queryKey: ['/api/mentor/conversation'],
     queryFn: getConversationHistory,
     enabled: !!user, // Only run query if user is authenticated
+    retry: false,
+    refetchOnWindowFocus: false,
   });
 
   // Show error toast if conversation fetch fails

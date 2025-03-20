@@ -8,7 +8,7 @@ const openai = new OpenAI({
 // Helper function to convert our simple message format to OpenAI's expected format
 function convertToOpenAIMessages(messages: { role: string; content: string }[]) {
   return messages.map(msg => {
-    // Properly type and handle messages based on role
+    // Only support system, user and assistant messages for simplicity and compatibility
     if (msg.role === 'system') {
       return {
         role: 'system' as const,
@@ -27,21 +27,9 @@ function convertToOpenAIMessages(messages: { role: string; content: string }[]) 
         content: msg.content
       };
     }
-    else if (msg.role === 'function') {
-      return {
-        role: 'function' as const,
-        name: 'default_function',
-        content: msg.content
-      };
-    }
-    else if (msg.role === 'tool') {
-      return {
-        role: 'tool' as const,
-        content: msg.content
-      };
-    }
     
     // Default to user for any other roles
+    // This ensures compatibility with the OpenAI API
     return {
       role: 'user' as const,
       content: msg.content
@@ -114,7 +102,18 @@ export async function getAIMentorResponse(
           ...convertToOpenAIMessages(messages.filter(m => m !== lastUserMessage)),
           {
             role: 'user',
-            content: lastUserMessage.content + "\n[Image analysis requested: Please analyze the image I've uploaded and include it in your response]"
+            content: [
+              {
+                type: "text",
+                text: lastUserMessage.content + "\n[Image analysis requested: Please analyze the image I've uploaded and include it in your response]"
+              },
+              {
+                type: "image_url",
+                image_url: {
+                  url: `data:image/jpeg;base64,${options.imageBase64}`
+                }
+              }
+            ],
           }
         ];
       }
@@ -150,7 +149,7 @@ export async function generateJournalPrompts(userContext: string): Promise<strin
       model: "gpt-4o",
       messages: [
         {
-          role: "system" as const,
+          role: "system",
           content: `You are an expert in personal development and journaling, specializing in generating 
           thoughtful, tailored journal prompts that foster self-reflection and growth.
           
@@ -166,51 +165,23 @@ export async function generateJournalPrompts(userContext: string): Promise<strin
           Based on the user context, identify areas that would benefit from deeper reflection
           and craft prompts that will lead to meaningful insights.
           
-          Provide your response in JSON format.`
+          Provide your response in JSON format with the structure:
+          {
+            "prompts": [
+              "prompt 1",
+              "prompt 2",
+              "prompt 3",
+              "prompt 4",
+              "prompt 5"
+            ]
+          }`
         },
         {
-          role: "user" as const,
+          role: "user",
           content: `Generate 5 journal prompts in JSON format based on my personal context: ${userContext || "I'm on a journey of self-discovery and looking to find more purpose and meaning in my life."}`
         }
       ],
-      response_format: { type: "json_object" },
-      function_call: { name: "generate_journal_prompts" },
-      functions: [
-        {
-          name: "generate_journal_prompts",
-          description: "Generate personalized journal prompts based on user context",
-          parameters: {
-            type: "object",
-            properties: {
-              prompts: {
-                type: "array",
-                description: "Array of 5 personalized journal prompts",
-                items: {
-                  type: "object",
-                  properties: {
-                    prompt: {
-                      type: "string",
-                      description: "The journal prompt text"
-                    },
-                    category: {
-                      type: "string",
-                      description: "The category of personal development this prompt addresses",
-                      enum: promptCategories.map(c => c.name)
-                    },
-                    timeframe: {
-                      type: "string", 
-                      description: "Whether this prompt focuses on past, present, or future reflection",
-                      enum: ["past", "present", "future", "timeless"]
-                    }
-                  },
-                  required: ["prompt", "category", "timeframe"]
-                }
-              }
-            },
-            required: ["prompts"]
-          }
-        }
-      ]
+      response_format: { type: "json_object" }
     });
 
     // Extract the generated prompts from the function call response
@@ -271,7 +242,7 @@ export async function analyzePathfinderResults(answers: Record<string, any>): Pr
       model: "gpt-4o",
       messages: [
         {
-          role: "system" as const,
+          role: "system",
           content: `You are an insightful career and personal development analyst. Analyze the quiz answers to determine 
           the user's strengths, potential career/life paths, and provide a meaningful insight. Return the data in JSON format
           with these fields:
@@ -280,7 +251,7 @@ export async function analyzePathfinderResults(answers: Record<string, any>): Pr
           - insight (a brief, paragraph-length insight about their results)`
         },
         {
-          role: "user" as const,
+          role: "user",
           content: `Analyze these pathfinder quiz answers in JSON format: ${JSON.stringify(answers)}`
         }
       ],
@@ -333,7 +304,7 @@ export async function generateDailyChallenges(userContext: string): Promise<{
       model: "gpt-4o",
       messages: [
         {
-          role: "system" as const,
+          role: "system",
           content: `You are a personal growth coach who designs meaningful daily challenges for young people. 
           Create 3 daily quests based on the user's context. Each quest should be achievable in a day, 
           growth-oriented, and meaningful. Return data in JSON format with an array of objects containing:
@@ -343,7 +314,7 @@ export async function generateDailyChallenges(userContext: string): Promise<{
           - xpReward (number, between 10-30 based on difficulty)`
         },
         {
-          role: "user" as const,
+          role: "user",
           content: `Generate 3 daily challenges in JSON format for me. My current context is: ${userContext}`
         }
       ],
@@ -407,7 +378,7 @@ export async function generateDailyInsight(): Promise<{
       model: "gpt-4o",
       messages: [
         {
-          role: "system" as const,
+          role: "system",
           content: `You are a wisdom curator who selects inspiring quotes and creates reflective prompts for personal growth.
           Provide a daily insight with an inspiring quote, its author, and a brief reflection question that invites deep thinking.
           Return data in JSON format with these fields:
@@ -416,7 +387,7 @@ export async function generateDailyInsight(): Promise<{
           - reflection (string, a thought-provoking question related to the quote)`
         },
         {
-          role: "user" as const,
+          role: "user",
           content: "Generate today's insight with a powerful quote and reflection prompt in JSON format."
         }
       ],
