@@ -9,7 +9,9 @@ import {
   JournalEntry, InsertJournalEntry,
   AiConversation, InsertAiConversation,
   CommunityPost, InsertCommunityPost,
-  CommunityComment, InsertCommunityComment 
+  CommunityComment, InsertCommunityComment,
+  SubscriptionPlan, InsertSubscriptionPlan,
+  UserSubscription, InsertUserSubscription
 } from "@shared/schema";
 import session from "express-session";
 import createMemoryStore from "memorystore";
@@ -81,6 +83,21 @@ export interface IStorage {
   createCommunityComment(comment: InsertCommunityComment): Promise<CommunityComment>;
   getCommentsByPostId(postId: number): Promise<(CommunityComment & { user: User })[]>;
   
+  // Subscription Plan methods
+  createSubscriptionPlan(plan: InsertSubscriptionPlan): Promise<SubscriptionPlan>;
+  getSubscriptionPlans(): Promise<SubscriptionPlan[]>;
+  getSubscriptionPlanById(id: number): Promise<SubscriptionPlan | undefined>;
+  getSubscriptionPlanByTier(tier: string): Promise<SubscriptionPlan | undefined>;
+  
+  // User Subscription methods
+  createUserSubscription(subscription: InsertUserSubscription): Promise<UserSubscription>;
+  getUserSubscriptionByUserId(userId: number): Promise<UserSubscription | undefined>;
+  updateUserSubscriptionStatus(id: number, status: string): Promise<UserSubscription>;
+  updateStripeSubscriptionId(userId: number, stripeSubscriptionId: string): Promise<UserSubscription>;
+  
+  // Stripe methods
+  updateUserStripeInfo(userId: number, stripeCustomerId: string, stripeSubscriptionId?: string): Promise<User>;
+  
   // Session store
   sessionStore: any; // Using 'any' type to fix type issues
 }
@@ -97,6 +114,8 @@ export class MemStorage implements IStorage {
   private aiConversations: Map<number, AiConversation>;
   private communityPosts: Map<number, CommunityPost>;
   private communityComments: Map<number, CommunityComment>;
+  private subscriptionPlans: Map<number, SubscriptionPlan>;
+  private userSubscriptions: Map<number, UserSubscription>;
   
   sessionStore: any;
   currentUserId: number;
@@ -110,6 +129,8 @@ export class MemStorage implements IStorage {
   currentAiConversationId: number;
   currentCommunityPostId: number;
   currentCommunityCommentId: number;
+  currentSubscriptionPlanId: number;
+  currentUserSubscriptionId: number;
 
   constructor() {
     this.users = new Map();
@@ -123,6 +144,8 @@ export class MemStorage implements IStorage {
     this.aiConversations = new Map();
     this.communityPosts = new Map();
     this.communityComments = new Map();
+    this.subscriptionPlans = new Map();
+    this.userSubscriptions = new Map();
     
     this.sessionStore = new MemoryStore({
       checkPeriod: 86400000, // 24h, clear expired sessions
@@ -139,12 +162,14 @@ export class MemStorage implements IStorage {
     this.currentAiConversationId = 1;
     this.currentCommunityPostId = 1;
     this.currentCommunityCommentId = 1;
+    this.currentSubscriptionPlanId = 1;
+    this.currentUserSubscriptionId = 1;
     
     this.initializeData();
   }
   
   // Initialize sample quests and achievements
-  private initializeData() {
+  private async initializeData() {
     // Create some quests
     const quests = [
       {
@@ -202,6 +227,59 @@ export class MemStorage implements IStorage {
     achievements.forEach(achievement => {
       this.createAchievement(achievement);
     });
+    
+    // Initialize subscription plans
+    const plans = [
+      {
+        name: 'basic',
+        displayName: 'Basic Plan',
+        description: 'Access to basic app features including journaling, pathfinder, and community.',
+        price: 200, // $2.00 in cents
+        stripePriceId: 'price_basic',
+        features: [
+          'Journaling feature',
+          'Pathfinder self-assessments',
+          'Community access'
+        ],
+        tier: 'basic',
+        active: true
+      },
+      {
+        name: 'mentor',
+        displayName: 'AI Mentor Plan',
+        description: 'All basic features plus full access to AI Mentor capabilities.',
+        price: 1200, // $12.00 in cents
+        stripePriceId: 'price_mentor',
+        features: [
+          'All Basic Plan features',
+          'Unlimited AI Mentor conversations',
+          'Personalized guidance',
+          'Growth tracking analytics'
+        ],
+        tier: 'mentor',
+        active: true
+      },
+      {
+        name: 'premium',
+        displayName: 'Premium Plan',
+        description: 'All features from both previous tiers plus full access to AI Agent advanced capabilities.',
+        price: 3200, // $32.00 in cents
+        stripePriceId: 'price_premium',
+        features: [
+          'All AI Mentor Plan features',
+          'Advanced AI Agent features',
+          'Personalized goal setting',
+          'Custom growth exercises',
+          'Priority support'
+        ],
+        tier: 'premium',
+        active: true
+      }
+    ];
+    
+    for (const plan of plans) {
+      await this.createSubscriptionPlan(plan);
+    }
   }
   
   // User methods
@@ -230,7 +308,12 @@ export class MemStorage implements IStorage {
       xp: 0,
       journeyStage: 'calling',
       profileImageUrl: null,
-      createdAt: new Date()
+      createdAt: new Date(),
+      subscriptionTier: 'free',
+      stripeCustomerId: null,
+      stripeSubscriptionId: null,
+      subscriptionStatus: 'inactive',
+      subscriptionExpiresAt: null
     };
     this.users.set(id, user);
     return user;
@@ -846,12 +929,122 @@ export class MemStorage implements IStorage {
       return { ...comment, user };
     });
   }
+
+  // Subscription Plan methods
+  async createSubscriptionPlan(plan: InsertSubscriptionPlan): Promise<SubscriptionPlan> {
+    const id = this.currentSubscriptionPlanId++;
+    const subscriptionPlan: SubscriptionPlan = {
+      ...plan,
+      id,
+      active: plan.active ?? true,
+      createdAt: new Date()
+    };
+    this.subscriptionPlans.set(id, subscriptionPlan);
+    return subscriptionPlan;
+  }
+
+  async getSubscriptionPlans(): Promise<SubscriptionPlan[]> {
+    return Array.from(this.subscriptionPlans.values()).filter(plan => plan.active);
+  }
+
+  async getSubscriptionPlanById(id: number): Promise<SubscriptionPlan | undefined> {
+    return this.subscriptionPlans.get(id);
+  }
+
+  async getSubscriptionPlanByTier(tier: string): Promise<SubscriptionPlan | undefined> {
+    return Array.from(this.subscriptionPlans.values()).find(
+      (plan) => plan.tier === tier && plan.active
+    );
+  }
+
+  // User Subscription methods
+  async createUserSubscription(subscription: InsertUserSubscription): Promise<UserSubscription> {
+    const id = this.currentUserSubscriptionId++;
+    const userSubscription: UserSubscription = {
+      ...subscription,
+      id,
+      status: subscription.status || 'active',
+      cancelAtPeriodEnd: subscription.cancelAtPeriodEnd || false,
+      createdAt: new Date(),
+      updatedAt: new Date()
+    };
+    this.userSubscriptions.set(id, userSubscription);
+    
+    // Update the user's subscription tier
+    const plan = await this.getSubscriptionPlanById(subscription.planId);
+    if (plan) {
+      const user = await this.getUser(subscription.userId);
+      if (user) {
+        user.subscriptionTier = plan.tier;
+        user.subscriptionStatus = 'active';
+        if (subscription.currentPeriodEnd) {
+          user.subscriptionExpiresAt = subscription.currentPeriodEnd;
+        }
+        this.users.set(user.id, user);
+      }
+    }
+    
+    return userSubscription;
+  }
+
+  async getUserSubscriptionByUserId(userId: number): Promise<UserSubscription | undefined> {
+    return Array.from(this.userSubscriptions.values()).find(
+      (subscription) => subscription.userId === userId && subscription.status === 'active'
+    );
+  }
+
+  async updateUserSubscriptionStatus(id: number, status: string): Promise<UserSubscription> {
+    const subscription = this.userSubscriptions.get(id);
+    if (!subscription) throw new Error("Subscription not found");
+    
+    subscription.status = status;
+    subscription.updatedAt = new Date();
+    this.userSubscriptions.set(id, subscription);
+    
+    // Update the user's subscription status
+    const user = await this.getUser(subscription.userId);
+    if (user) {
+      user.subscriptionStatus = status;
+      if (status !== 'active') {
+        user.subscriptionTier = 'free';
+      }
+      this.users.set(user.id, user);
+    }
+    
+    return subscription;
+  }
+
+  async updateStripeSubscriptionId(userId: number, stripeSubscriptionId: string): Promise<UserSubscription> {
+    const subscription = Array.from(this.userSubscriptions.values()).find(
+      (sub) => sub.userId === userId && sub.status === 'active'
+    );
+    
+    if (!subscription) throw new Error("Active subscription not found for user");
+    
+    subscription.stripeSubscriptionId = stripeSubscriptionId;
+    subscription.updatedAt = new Date();
+    this.userSubscriptions.set(subscription.id, subscription);
+    
+    return subscription;
+  }
+
+  // Stripe methods
+  async updateUserStripeInfo(userId: number, stripeCustomerId: string, stripeSubscriptionId?: string): Promise<User> {
+    const user = await this.getUser(userId);
+    if (!user) throw new Error("User not found");
+    
+    user.stripeCustomerId = stripeCustomerId;
+    if (stripeSubscriptionId) {
+      user.stripeSubscriptionId = stripeSubscriptionId;
+    }
+    
+    this.users.set(userId, user);
+    return user;
+  }
 }
 
 import { DatabaseStorage } from './database-storage';
 
-// Export a singleton instance
-// Use DatabaseStorage when DATABASE_URL is available, otherwise fallback to MemStorage
 export const storage = process.env.DATABASE_URL 
   ? new DatabaseStorage() 
   : new MemStorage();
