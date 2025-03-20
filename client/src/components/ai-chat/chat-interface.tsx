@@ -39,6 +39,11 @@ export default function ChatInterface({
 
   // Render messages with styling based on role
   const renderMessages = () => {
+    // Make sure messages is an array before calling map
+    if (!messages || !Array.isArray(messages)) {
+      return null;
+    }
+    
     return messages.map((message, index) => (
       <div
         key={index}

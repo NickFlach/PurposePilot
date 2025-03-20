@@ -51,7 +51,12 @@ export async function getConversationHistory(): Promise<ConversationMessage[]> {
   try {
     const response = await apiRequest('GET', '/api/mentor/conversation');
     const data = await response.json();
-    return data.messages || [];
+    // Make sure we always return an array, even if the API returns null or not an array
+    if (!data.messages || !Array.isArray(data.messages)) {
+      console.warn('Conversation history is not an array, returning empty array instead');
+      return [];
+    }
+    return data.messages;
   } catch (error) {
     console.error('Error getting conversation history:', error);
     return [];

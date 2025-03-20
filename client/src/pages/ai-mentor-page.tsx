@@ -162,13 +162,19 @@ export default function AiMentorPage() {
 
   // Create empty conversation with system intro if none exists
   useEffect(() => {
-    if (!isLoading && (!conversationData || conversationData.length === 0)) {
-      // Add initial AI greeting
-      const initialMessage = {
-        role: 'assistant',
-        content: "Hello! I'm Aletheia, your AI mentor and guide. I'm here to help you on your journey of self-discovery and purpose. What would you like to explore today?"
-      };
-      queryClient.setQueryData(['/api/mentor/conversation'], [initialMessage]);
+    if (!isLoading) {
+      // Ensure conversationData is always an array
+      let currentData = conversationData;
+      
+      // If conversationData is null, undefined, or not an array, initialize it as an empty array
+      if (!currentData || !Array.isArray(currentData) || currentData.length === 0) {
+        // Add initial AI greeting
+        const initialMessage = {
+          role: 'assistant',
+          content: "Hello! I'm Aletheia, your AI mentor and guide. I'm here to help you on your journey of self-discovery and purpose. What would you like to explore today?"
+        };
+        queryClient.setQueryData(['/api/mentor/conversation'], [initialMessage]);
+      }
     }
   }, [isLoading, conversationData, queryClient]);
 
