@@ -1,6 +1,7 @@
 import { 
   User, InsertUser, 
   PathfinderResult, InsertPathfinderResult,
+  PathfinderJourney, InsertPathfinderJourney,
   Quest, InsertQuest, 
   UserQuest, InsertUserQuest,
   Achievement, InsertAchievement,
@@ -263,10 +264,15 @@ export class MemStorage implements IStorage {
   // Pathfinder methods
   async createPathfinderResult(insertResult: InsertPathfinderResult): Promise<PathfinderResult> {
     const id = this.currentPathfinderResultId++;
+    // Ensure required fields have proper default values if they are missing
     const result: PathfinderResult = {
       ...insertResult,
       id,
-      createdAt: new Date()
+      createdAt: new Date(),
+      strengthsData: insertResult.strengthsData || null,
+      suggestedPaths: insertResult.suggestedPaths || null,
+      insight: insertResult.insight || null,
+      completionCount: insertResult.completionCount || 1
     };
     this.pathfinderResults.set(id, result);
     return result;
@@ -309,7 +315,12 @@ export class MemStorage implements IStorage {
       ...journey,
       id,
       startDate: now,
-      lastUpdateDate: now
+      lastUpdateDate: now,
+      currentStage: journey.currentStage || 'calling',
+      stageProgress: journey.stageProgress || { 'calling': 0 },
+      completedAssessments: journey.completedAssessments || [],
+      growthTrajectory: journey.growthTrajectory || null,
+      personalInsights: journey.personalInsights || null
     };
     this.pathfinderJourneys.set(id, pathfinderJourney);
     return pathfinderJourney;
@@ -465,7 +476,9 @@ export class MemStorage implements IStorage {
     const quest: Quest = {
       ...insertQuest,
       id,
-      createdAt: new Date()
+      createdAt: new Date(),
+      xpReward: insertQuest.xpReward || 10,
+      isDaily: typeof insertQuest.isDaily === 'boolean' ? insertQuest.isDaily : true
     };
     this.quests.set(id, quest);
     return quest;
@@ -537,7 +550,8 @@ export class MemStorage implements IStorage {
     const achievement: Achievement = {
       ...insertAchievement,
       id,
-      createdAt: new Date()
+      createdAt: new Date(),
+      xpReward: insertAchievement.xpReward || 25
     };
     this.achievements.set(id, achievement);
     return achievement;
