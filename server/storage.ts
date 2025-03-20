@@ -262,15 +262,24 @@ export class MemStorage implements IStorage {
   }
   
   // Pathfinder methods
+  private ensureSuggestedPaths(paths: any): string[] | null {
+    if (!paths) return null;
+    if (Array.isArray(paths)) {
+      return paths.map(p => String(p));
+    }
+    return null;
+  }
+  
   async createPathfinderResult(insertResult: InsertPathfinderResult): Promise<PathfinderResult> {
     const id = this.currentPathfinderResultId++;
+    
     // Ensure required fields have proper default values if they are missing
     const result: PathfinderResult = {
       ...insertResult,
       id,
       createdAt: new Date(),
       strengthsData: insertResult.strengthsData || null,
-      suggestedPaths: insertResult.suggestedPaths || null,
+      suggestedPaths: this.ensureSuggestedPaths(insertResult.suggestedPaths),
       insight: insertResult.insight || null,
       completionCount: insertResult.completionCount || 1
     };
@@ -307,10 +316,75 @@ export class MemStorage implements IStorage {
     return result;
   }
   
+  // Helper functions for type safety
+  private ensureStringArray(arr: any): string[] {
+    if (!arr) return [];
+    if (Array.isArray(arr)) {
+      // Convert items to string to ensure type safety
+      return arr.map(item => String(item));
+    }
+    return [];
+  }
+  
+  private ensureGrowthTrajectory(trajectory: any): Record<string, { values: number[], dates: string[] }> | null {
+    if (!trajectory) return null;
+    
+    const result: Record<string, { values: number[], dates: string[] }> = {};
+    
+    if (typeof trajectory === 'object' && trajectory !== null) {
+      // Process each metric
+      Object.keys(trajectory).forEach(metric => {
+        const metricData = trajectory[metric];
+        if (typeof metricData === 'object' && metricData !== null) {
+          // Initialize with empty arrays
+          result[metric] = { values: [], dates: [] };
+          
+          // Process values array - ensure all items are numbers
+          if (Array.isArray(metricData.values)) {
+            result[metric].values = metricData.values.map((v: any) => Number(v));
+          }
+          
+          // Process dates array - ensure all items are strings
+          if (Array.isArray(metricData.dates)) {
+            result[metric].dates = metricData.dates.map((d: any) => String(d));
+          }
+        }
+      });
+      
+      return result;
+    }
+    
+    return null;
+  }
+  
+  private ensurePersonalInsights(insights: any): Record<string, string[]> | null {
+    if (!insights) return null;
+    
+    const result: Record<string, string[]> = {};
+    
+    if (typeof insights === 'object' && insights !== null) {
+      // Process each category
+      Object.keys(insights).forEach(category => {
+        const categoryData = insights[category];
+        if (Array.isArray(categoryData)) {
+          // Ensure all items are strings
+          result[category] = categoryData.map(item => String(item));
+        } else {
+          result[category] = [];
+        }
+      });
+      
+      return result;
+    }
+    
+    return null;
+  }
+
   // Pathfinder journey methods
   async createPathfinderJourney(journey: InsertPathfinderJourney): Promise<PathfinderJourney> {
     const id = this.currentPathfinderJourneyId++; // Use dedicated journey ID counter
     const now = new Date();
+    
     const pathfinderJourney: PathfinderJourney = {
       ...journey,
       id,
@@ -318,9 +392,9 @@ export class MemStorage implements IStorage {
       lastUpdateDate: now,
       currentStage: journey.currentStage || 'calling',
       stageProgress: journey.stageProgress || { 'calling': 0 },
-      completedAssessments: journey.completedAssessments || [],
-      growthTrajectory: journey.growthTrajectory || null,
-      personalInsights: journey.personalInsights || null
+      completedAssessments: this.ensureStringArray(journey.completedAssessments),
+      growthTrajectory: this.ensureGrowthTrajectory(journey.growthTrajectory),
+      personalInsights: this.ensurePersonalInsights(journey.personalInsights)
     };
     this.pathfinderJourneys.set(id, pathfinderJourney);
     return pathfinderJourney;
@@ -386,6 +460,11 @@ export class MemStorage implements IStorage {
       });
     }
     
+    // Ensure completedAssessments is an array
+    if (!Array.isArray(journey.completedAssessments)) {
+      journey.completedAssessments = [];
+    }
+    
     // Add assessment if not already included
     if (!journey.completedAssessments.includes(assessmentType)) {
       journey.completedAssessments.push(assessmentType);
@@ -422,7 +501,19 @@ export class MemStorage implements IStorage {
     
     // Initialize metric if needed
     if (!journey.growthTrajectory[metric]) {
-      journey.growthTrajectory[metric] = { values: [], dates: [] };
+      journey.growthTrajectory[metric] = { 
+        values: [],
+        dates: []
+      };
+    }
+    
+    // Ensure arrays exist
+    if (!Array.isArray(journey.growthTrajectory[metric].values)) {
+      journey.growthTrajectory[metric].values = [];
+    }
+    
+    if (!Array.isArray(journey.growthTrajectory[metric].dates)) {
+      journey.growthTrajectory[metric].dates = [];
     }
     
     // Add new data point
@@ -457,6 +548,11 @@ export class MemStorage implements IStorage {
     
     // Initialize category if needed
     if (!journey.personalInsights[category]) {
+      journey.personalInsights[category] = [];
+    }
+    
+    // Ensure the category array is properly typed
+    if (!Array.isArray(journey.personalInsights[category])) {
       journey.personalInsights[category] = [];
     }
     
@@ -611,7 +707,8 @@ export class MemStorage implements IStorage {
       ...insertEntry,
       id,
       createdAt: now,
-      updatedAt: now
+      updatedAt: now,
+      prompt: insertEntry.prompt || null
     };
     this.journalEntries.set(id, entry);
     return entry;
@@ -644,8 +741,14 @@ export class MemStorage implements IStorage {
     // Check if user already has a conversation
     const existingConversation = await this.getAiConversationByUserId(insertConversation.userId);
     
+    // Ensure messages are properly typed as an array
+    let messages: { role: string; content: string }[] = [];
+    if (insertConversation.messages && Array.isArray(insertConversation.messages)) {
+      messages = [...insertConversation.messages];
+    }
+    
     if (existingConversation) {
-      existingConversation.messages = insertConversation.messages;
+      existingConversation.messages = messages;
       existingConversation.updatedAt = new Date();
       this.aiConversations.set(existingConversation.id, existingConversation);
       return existingConversation;
@@ -655,6 +758,7 @@ export class MemStorage implements IStorage {
       const conversation: AiConversation = {
         ...insertConversation,
         id,
+        messages,
         createdAt: now,
         updatedAt: now
       };
