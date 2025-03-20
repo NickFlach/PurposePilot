@@ -1,6 +1,13 @@
-const fetch = require('node-fetch');
+import fetch from 'node-fetch';
+import { CookieJar } from 'tough-cookie';
+import { promisify } from 'util';
+import fetchCookie from 'fetch-cookie';
 
 const API_URL = 'http://localhost:5000'; // Update with your server URL
+
+// Setup cookie jar to maintain session
+const cookieJar = new CookieJar();
+const fetchWithCookies = fetchCookie(fetch, cookieJar);
 
 async function testAuth() {
   console.log('=== Authentication Test ===');
@@ -22,11 +29,10 @@ async function testAuth() {
     console.log('\n1. Testing registration...');
     const { confirmPassword, ...registerData } = testUser;
     
-    const registerResponse = await fetch(`${API_URL}/api/register`, {
+    const registerResponse = await fetchWithCookies(`${API_URL}/api/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(registerData),
-      credentials: 'include'
+      body: JSON.stringify(registerData)
     });
     
     console.log(`Registration Status: ${registerResponse.status}`);
@@ -44,9 +50,7 @@ async function testAuth() {
     // Step 2: Test GET /api/user (should return user data)
     console.log('\n2. Testing user data retrieval...');
     
-    const userResponse = await fetch(`${API_URL}/api/user`, {
-      credentials: 'include'
-    });
+    const userResponse = await fetchWithCookies(`${API_URL}/api/user`);
     
     console.log(`User data Status: ${userResponse.status}`);
     
@@ -63,9 +67,8 @@ async function testAuth() {
     // Step 3: Test logout
     console.log('\n3. Testing logout...');
     
-    const logoutResponse = await fetch(`${API_URL}/api/logout`, {
-      method: 'POST',
-      credentials: 'include'
+    const logoutResponse = await fetchWithCookies(`${API_URL}/api/logout`, {
+      method: 'POST'
     });
     
     console.log(`Logout Status: ${logoutResponse.status}`);
@@ -81,9 +84,7 @@ async function testAuth() {
     // Step 4: Check if user is logged out by trying to get user data
     console.log('\n4. Checking if logout was effective...');
     
-    const loggedOutResponse = await fetch(`${API_URL}/api/user`, {
-      credentials: 'include'
-    });
+    const loggedOutResponse = await fetchWithCookies(`${API_URL}/api/user`);
     
     console.log(`Status after logout: ${loggedOutResponse.status}`);
     
@@ -145,3 +146,5 @@ async function testAuth() {
 }
 
 testAuth();
+
+export {};
