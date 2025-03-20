@@ -98,14 +98,13 @@ async function testAuth() {
     // Step 5: Test login with the created account
     console.log('\n5. Testing login...');
     
-    const loginResponse = await fetch(`${API_URL}/api/login`, {
+    const loginResponse = await fetchWithCookies(`${API_URL}/api/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ 
         username: testUser.username, 
         password: testUser.password 
-      }),
-      credentials: 'include'
+      })
     });
     
     console.log(`Login Status: ${loginResponse.status}`);
@@ -123,9 +122,7 @@ async function testAuth() {
     // Step 6: Check if user is logged in by retrieving user data
     console.log('\n6. Verifying login by retrieving user data...');
     
-    const verifyLoginResponse = await fetch(`${API_URL}/api/user`, {
-      credentials: 'include'
-    });
+    const verifyLoginResponse = await fetchWithCookies(`${API_URL}/api/user`);
     
     console.log(`Verification Status: ${verifyLoginResponse.status}`);
     
