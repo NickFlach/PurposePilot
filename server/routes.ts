@@ -13,6 +13,10 @@ import {
   generateDailyChallenges,
   generateDailyInsight
 } from "./openai";
+import {
+  processAgentRequest,
+  extractInsightsFromConversation
+} from "./agent";
 import { 
   insertPathfinderResultSchema, 
   insertJournalEntrySchema,
@@ -463,6 +467,329 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error(error);
       res.status(500).json({ message: "Error generating daily insight" });
+    }
+  });
+  
+  // OpenAI Agent routes
+  app.post("/api/agent/chat", checkAuth, async (req, res) => {
+    try {
+      console.log("[AGENT] Chat request received");
+      console.log("[AGENT] Request body:", req.body);
+      
+      const userId = req.user!.id;
+      const { message } = req.body;
+      
+      if (!message) {
+        return res.status(400).json({ message: "Message is required" });
+      }
+      
+      // Get conversation history
+      let conversation = await storage.getAiConversationByUserId(userId);
+      let messages = conversation?.messages || [];
+      
+      // Process agent request with conversation history (limit to last 10 messages)
+      const recentMessages = messages.slice(-10);
+      const agentResponse = await processAgentRequest(userId, message, recentMessages);
+      
+      // Add user message to conversation
+      messages.push({ role: "user", content: message });
+      
+      // Add AI response to conversation
+      messages.push({ role: "assistant", content: agentResponse.response });
+      
+      // Update conversation in storage
+      await storage.createOrUpdateAiConversation({
+        userId,
+        messages
+      });
+      
+      // Extract insights from the conversation if appropriate
+      const insights = await extractInsightsFromConversation(userId, messages);
+      
+      res.json({
+        message: agentResponse.response,
+        actions: agentResponse.actions || [],
+        insights: insights || []
+      });
+    } catch (error) {
+      console.error("[AGENT] Error:", error);
+      res.status(500).json({ message: "Error processing agent chat" });
+    }
+  });
+  
+  app.get("/api/agent/goals", checkAuth, async (req, res) => {
+    try {
+      const userId = req.user!.id;
+      
+      // Get user's journey
+      const journey = await storage.getPathfinderJourneyByUserId(userId);
+      
+      if (!journey?.personalInsights?.goals) {
+        return res.json([]);
+      }
+      
+      // Parse the goals
+      const goals = journey.personalInsights.goals.map(goalStr => {
+        try {
+          return JSON.parse(goalStr);
+        } catch (e) {
+          return null;
+        }
+      }).filter(Boolean);
+      
+      res.json(goals);
+    } catch (error) {
+      console.error("[AGENT] Error fetching goals:", error);
+      res.status(500).json({ message: "Error retrieving goals" });
+    }
+  });
+  
+  app.get("/api/agent/resources", checkAuth, async (req, res) => {
+    try {
+      const userId = req.user!.id;
+      
+      // Get user's journey
+      const journey = await storage.getPathfinderJourneyByUserId(userId);
+      
+      if (!journey?.personalInsights?.resources) {
+        return res.json([]);
+      }
+      
+      // Parse the resources
+      const resources = journey.personalInsights.resources.map(resourceStr => {
+        try {
+          return JSON.parse(resourceStr);
+        } catch (e) {
+          return null;
+        }
+      }).filter(Boolean);
+      
+      res.json(resources);
+    } catch (error) {
+      console.error("[AGENT] Error fetching resources:", error);
+      res.status(500).json({ message: "Error retrieving resources" });
+    }
+  });
+  
+  app.get("/api/agent/reflections", checkAuth, async (req, res) => {
+    try {
+      const userId = req.user!.id;
+      
+      // Get user's journey
+      const journey = await storage.getPathfinderJourneyByUserId(userId);
+      
+      if (!journey?.personalInsights?.reflections) {
+        return res.json([]);
+      }
+      
+      // Parse the reflections
+      const reflections = journey.personalInsights.reflections.map(reflectionStr => {
+        try {
+          return JSON.parse(reflectionStr);
+        } catch (e) {
+          return null;
+        }
+      }).filter(Boolean);
+      
+      res.json(reflections);
+    } catch (error) {
+      console.error("[AGENT] Error fetching reflections:", error);
+      res.status(500).json({ message: "Error retrieving reflections" });
+    }
+  });
+  
+  app.get("/api/agent/exercises", checkAuth, async (req, res) => {
+    try {
+      const userId = req.user!.id;
+      
+      // Get user's journey
+      const journey = await storage.getPathfinderJourneyByUserId(userId);
+      
+      if (!journey?.personalInsights?.exercises) {
+        return res.json([]);
+      }
+      
+      // Parse the exercises
+      const exercises = journey.personalInsights.exercises.map(exerciseStr => {
+        try {
+          return JSON.parse(exerciseStr);
+        } catch (e) {
+          return null;
+        }
+      }).filter(Boolean);
+      
+      res.json(exercises);
+    } catch (error) {
+      console.error("[AGENT] Error fetching exercises:", error);
+      res.status(500).json({ message: "Error retrieving exercises" });
+    }
+  });
+  
+  app.get("/api/agent/insights", checkAuth, async (req, res) => {
+    try {
+      const userId = req.user!.id;
+      
+      // Get user's journey
+      const journey = await storage.getPathfinderJourneyByUserId(userId);
+      
+      if (!journey?.personalInsights?.conversation_insights) {
+        return res.json([]);
+      }
+      
+      res.json(journey.personalInsights.conversation_insights);
+    } catch (error) {
+      console.error("[AGENT] Error fetching insights:", error);
+      res.status(500).json({ message: "Error retrieving insights" });
+    }
+  });
+  
+  app.post("/api/agent/goals/complete", checkAuth, async (req, res) => {
+    try {
+      const userId = req.user!.id;
+      const { category, goal } = req.body;
+      
+      if (!category || !goal) {
+        return res.status(400).json({ message: "Category and goal are required" });
+      }
+      
+      // Get user's journey
+      const journey = await storage.getPathfinderJourneyByUserId(userId);
+      
+      if (!journey?.personalInsights?.goals) {
+        return res.status(404).json({ message: "No goals found" });
+      }
+      
+      // Find the goal
+      let updated = false;
+      const updatedGoals = journey.personalInsights.goals.map(goalStr => {
+        try {
+          const goalObj = JSON.parse(goalStr);
+          if (goalObj.category === category && goalObj.goal === goal) {
+            updated = true;
+            return JSON.stringify({
+              ...goalObj,
+              completed: true,
+              completedAt: new Date().toISOString()
+            });
+          }
+          return goalStr;
+        } catch (e) {
+          return goalStr;
+        }
+      });
+      
+      if (!updated) {
+        return res.status(404).json({ message: "Goal not found" });
+      }
+      
+      // Update the journey
+      journey.personalInsights.goals = updatedGoals;
+      await storage.updatePathfinderJourneyProgress(userId, {});
+      
+      res.json({ success: true });
+    } catch (error) {
+      console.error("[AGENT] Error completing goal:", error);
+      res.status(500).json({ message: "Error completing goal" });
+    }
+  });
+  
+  app.post("/api/agent/resources/complete", checkAuth, async (req, res) => {
+    try {
+      const userId = req.user!.id;
+      const { category, focus } = req.body;
+      
+      if (!category || !focus) {
+        return res.status(400).json({ message: "Category and focus are required" });
+      }
+      
+      // Get user's journey
+      const journey = await storage.getPathfinderJourneyByUserId(userId);
+      
+      if (!journey?.personalInsights?.resources) {
+        return res.status(404).json({ message: "No resources found" });
+      }
+      
+      // Find the resource
+      let updated = false;
+      const updatedResources = journey.personalInsights.resources.map(resourceStr => {
+        try {
+          const resourceObj = JSON.parse(resourceStr);
+          if (resourceObj.category === category && resourceObj.focus === focus) {
+            updated = true;
+            return JSON.stringify({
+              ...resourceObj,
+              completed: true,
+              completedAt: new Date().toISOString()
+            });
+          }
+          return resourceStr;
+        } catch (e) {
+          return resourceStr;
+        }
+      });
+      
+      if (!updated) {
+        return res.status(404).json({ message: "Resource not found" });
+      }
+      
+      // Update the journey
+      journey.personalInsights.resources = updatedResources;
+      await storage.updatePathfinderJourneyProgress(userId, {});
+      
+      res.json({ success: true });
+    } catch (error) {
+      console.error("[AGENT] Error completing resource:", error);
+      res.status(500).json({ message: "Error completing resource" });
+    }
+  });
+  
+  app.post("/api/agent/exercises/complete", checkAuth, async (req, res) => {
+    try {
+      const userId = req.user!.id;
+      const { type, instructions } = req.body;
+      
+      if (!type || !instructions) {
+        return res.status(400).json({ message: "Type and instructions are required" });
+      }
+      
+      // Get user's journey
+      const journey = await storage.getPathfinderJourneyByUserId(userId);
+      
+      if (!journey?.personalInsights?.exercises) {
+        return res.status(404).json({ message: "No exercises found" });
+      }
+      
+      // Find the exercise
+      let updated = false;
+      const updatedExercises = journey.personalInsights.exercises.map(exerciseStr => {
+        try {
+          const exerciseObj = JSON.parse(exerciseStr);
+          if (exerciseObj.type === type && exerciseObj.instructions.substring(0, 50) === instructions.substring(0, 50)) {
+            updated = true;
+            return JSON.stringify({
+              ...exerciseObj,
+              completed: true,
+              completedAt: new Date().toISOString()
+            });
+          }
+          return exerciseStr;
+        } catch (e) {
+          return exerciseStr;
+        }
+      });
+      
+      if (!updated) {
+        return res.status(404).json({ message: "Exercise not found" });
+      }
+      
+      // Update the journey
+      journey.personalInsights.exercises = updatedExercises;
+      await storage.updatePathfinderJourneyProgress(userId, {});
+      
+      res.json({ success: true });
+    } catch (error) {
+      console.error("[AGENT] Error completing exercise:", error);
+      res.status(500).json({ message: "Error completing exercise" });
     }
   });
   
