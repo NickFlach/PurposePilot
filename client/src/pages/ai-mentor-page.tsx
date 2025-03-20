@@ -5,25 +5,37 @@ import MobileNav from "@/components/layout/mobile-nav";
 import ChatInterface from "@/components/ai-chat/chat-interface";
 import { getConversationHistory, getAIMentorResponse, ConversationMessage } from "@/lib/openai";
 import { Loader2 } from "lucide-react";
+import { useAuth } from "@/hooks/use-auth";
+import { useToast } from "@/hooks/use-toast";
 
 export default function AiMentorPage() {
   const queryClient = useQueryClient();
+  const { user } = useAuth();
+  const { toast } = useToast();
   const [newMessage, setNewMessage] = useState("");
   const [isTyping, setIsTyping] = useState(false);
 
   // Fetch conversation history
-  const { data: conversationData, isLoading } = useQuery({
+  const { data: conversationData, isLoading, isError, error } = useQuery({
     queryKey: ['/api/mentor/conversation'],
-    queryFn: async () => {
-      return await getConversationHistory();
-    }
+    queryFn: getConversationHistory,
+    enabled: !!user, // Only run query if user is authenticated
   });
+
+  // Show error toast if conversation fetch fails
+  useEffect(() => {
+    if (isError && error) {
+      toast({
+        title: "Error loading conversation",
+        description: "Could not retrieve your conversation history. Please try again later.",
+        variant: "destructive",
+      });
+    }
+  }, [isError, error, toast]);
 
   // Send message mutation
   const sendMessageMutation = useMutation({
-    mutationFn: async (message: string) => {
-      return await getAIMentorResponse(message);
-    },
+    mutationFn: getAIMentorResponse,
     onMutate: async (message) => {
       // Add user message to UI immediately
       const previousMessages = queryClient.getQueryData<ConversationMessage[]>(['/api/mentor/conversation']) || [];
@@ -58,6 +70,12 @@ export default function AiMentorPage() {
         queryClient.setQueryData(['/api/mentor/conversation'], context.previousMessages);
       }
       setIsTyping(false);
+      
+      toast({
+        title: "Message failed to send",
+        description: "Could not get a response from the AI mentor. Please try again.",
+        variant: "destructive",
+      });
     }
   });
 

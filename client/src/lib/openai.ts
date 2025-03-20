@@ -7,6 +7,7 @@ export interface ConversationMessage {
 
 export async function getAIMentorResponse(message: string): Promise<string> {
   try {
+    // The API expects just the new message, the server will handle retrieving history
     const response = await apiRequest('POST', '/api/mentor/chat', { message });
     const data = await response.json();
     return data.message;
