@@ -2,22 +2,13 @@ import React, { createContext, ReactNode, useContext } from "react";
 import {
   useQuery,
   useMutation,
-  UseMutationResult,
 } from "@tanstack/react-query";
 import { insertUserSchema, User } from "@shared/schema";
-import { getQueryFn, apiRequest, queryClient } from "../lib/queryClient";
+import { getQueryFn, queryClient } from "../lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { z } from "zod";
 
-type AuthContextType = {
-  user: Omit<User, "password"> | null;
-  isLoading: boolean;
-  error: Error | null;
-  loginMutation: UseMutationResult<Omit<User, "password">, Error, LoginData>;
-  logoutMutation: UseMutationResult<void, Error, void>;
-  registerMutation: UseMutationResult<Omit<User, "password">, Error, RegisterData>;
-};
-
+// Define schemas
 const loginSchema = z.object({
   username: z.string().min(3, "Username must be at least 3 characters"),
   password: z.string().min(6, "Password must be at least 6 characters"),
@@ -31,38 +22,74 @@ const registerSchema = insertUserSchema.extend({
   path: ["confirmPassword"],
 });
 
+// Types
 type LoginData = z.infer<typeof loginSchema>;
 type RegisterData = z.infer<typeof registerSchema>;
+type UserData = Omit<User, "password">;
 
-// Create a default context value to avoid the null check
-const defaultAuthContext: AuthContextType = {
+// Auth context type
+type AuthContextType = {
+  user: UserData | null;
+  isLoading: boolean;
+  error: Error | null;
+  loginMutation: {
+    mutate: (data: LoginData) => void;
+    isPending: boolean;
+  };
+  registerMutation: {
+    mutate: (data: RegisterData) => void;
+    isPending: boolean;
+  };
+  logoutMutation: {
+    mutate: () => void;
+    isPending: boolean;
+  };
+};
+
+// Default values for the context
+const defaultAuthState: AuthContextType = {
   user: null,
   isLoading: false,
   error: null,
-  loginMutation: {} as UseMutationResult<Omit<User, "password">, Error, LoginData>,
-  logoutMutation: {} as UseMutationResult<void, Error, void>,
-  registerMutation: {} as UseMutationResult<Omit<User, "password">, Error, RegisterData>,
+  loginMutation: {
+    mutate: () => {},
+    isPending: false
+  },
+  registerMutation: {
+    mutate: () => {},
+    isPending: false
+  },
+  logoutMutation: {
+    mutate: () => {},
+    isPending: false
+  }
 };
 
-export const AuthContext = createContext<AuthContextType>(defaultAuthContext);
+// Create the auth context with default values
+const AuthContext = createContext<AuthContextType>(defaultAuthState);
 
-export function AuthProvider({ children }: { children: ReactNode }) {
+// Auth provider component
+function AuthProvider({ children }: { children: ReactNode }) {
   const { toast } = useToast();
   
-  // Use returnNull for 401 responses to handle unauthenticated users gracefully
+  // User data query
   const {
     data: user,
     error,
     isLoading,
-  } = useQuery<Omit<User, "password"> | null>({
+  } = useQuery<UserData | null>({
     queryKey: ["/api/user"],
     queryFn: getQueryFn({ on401: "returnNull" }),
     retry: false,
     refetchOnWindowFocus: false,
   });
 
-  const loginMutation = useMutation({
-    mutationFn: async (credentials: LoginData) => {
+  // Login mutation
+  const {
+    mutate: loginMutate,
+    isPending: isLoginPending
+  } = useMutation({
+    mutationFn: async (credentials: LoginData): Promise<UserData> => {
       try {
         const res = await fetch("/api/login", {
           method: "POST",
@@ -73,21 +100,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         
         if (!res.ok) {
           const errorText = await res.text();
-          const errorData = JSON.parse(errorText);
-          throw new Error(errorData.message || "Login failed");
+          let errorMessage = "Login failed";
+          
+          try {
+            const errorData = JSON.parse(errorText);
+            if (errorData.message) {
+              errorMessage = errorData.message;
+            }
+          } catch (e) {
+            // If JSON parsing fails, use the raw error text
+            if (errorText) errorMessage = errorText;
+          }
+          
+          throw new Error(errorMessage);
         }
         
         return await res.json();
-      } catch (error) {
+      } catch (error: any) {
         console.error("Login error:", error);
         throw error;
       }
     },
-    onSuccess: (user: Omit<User, "password">) => {
-      queryClient.setQueryData(["/api/user"], user);
+    onSuccess: (userData: UserData) => {
+      queryClient.setQueryData(["/api/user"], userData);
       toast({
         title: "Welcome back!",
-        description: `You've successfully logged in as ${user.displayName}`,
+        description: `You've successfully logged in as ${userData.displayName}`,
       });
     },
     onError: (error: Error) => {
@@ -99,8 +137,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
   });
 
-  const registerMutation = useMutation({
-    mutationFn: async (userData: RegisterData) => {
+  // Register mutation
+  const {
+    mutate: registerMutate,
+    isPending: isRegisterPending
+  } = useMutation({
+    mutationFn: async (userData: RegisterData): Promise<UserData> => {
       try {
         // Remove confirmPassword before sending to API
         const { confirmPassword, ...registerData } = userData;
@@ -114,22 +156,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         
         if (!res.ok) {
           const errorText = await res.text();
+          let errorMessage = "Registration failed";
+          
           try {
             const errorData = JSON.parse(errorText);
-            throw new Error(errorData.message || "Registration failed");
+            if (errorData.message) {
+              errorMessage = errorData.message;
+            }
           } catch (e) {
-            throw new Error(errorText || "Registration failed");
+            // If JSON parsing fails, use the raw error text
+            if (errorText) errorMessage = errorText;
           }
+          
+          throw new Error(errorMessage);
         }
         
         return await res.json();
-      } catch (error) {
+      } catch (error: any) {
         console.error("Registration error:", error);
         throw error;
       }
     },
-    onSuccess: (user: Omit<User, "password">) => {
-      queryClient.setQueryData(["/api/user"], user);
+    onSuccess: (userData: UserData) => {
+      queryClient.setQueryData(["/api/user"], userData);
       toast({
         title: "Account created",
         description: "Your account has been successfully created!",
@@ -144,8 +193,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
   });
 
-  const logoutMutation = useMutation({
-    mutationFn: async () => {
+  // Logout mutation
+  const {
+    mutate: logoutMutate,
+    isPending: isLogoutPending
+  } = useMutation({
+    mutationFn: async (): Promise<void> => {
       try {
         const res = await fetch("/api/logout", {
           method: "POST",
@@ -153,9 +206,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         });
         
         if (!res.ok) {
-          throw new Error("Logout failed");
+          const errorText = await res.text();
+          throw new Error(errorText || "Logout failed");
         }
-      } catch (error) {
+      } catch (error: any) {
         console.error("Logout error:", error);
         throw error;
       }
@@ -170,30 +224,45 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     onError: (error: Error) => {
       toast({
         title: "Logout failed",
-        description: error.message,
+        description: error.message || "Could not log out",
         variant: "destructive",
       });
     },
   });
 
+  // Create value object with simplified mutation interface
+  const authValue: AuthContextType = {
+    user: user ?? null,
+    isLoading,
+    error,
+    loginMutation: {
+      mutate: loginMutate,
+      isPending: isLoginPending
+    },
+    registerMutation: {
+      mutate: registerMutate,
+      isPending: isRegisterPending
+    },
+    logoutMutation: {
+      mutate: logoutMutate,
+      isPending: isLogoutPending
+    }
+  };
+
   return (
-    <AuthContext.Provider
-      value={{
-        user: user ?? null,
-        isLoading,
-        error,
-        loginMutation,
-        logoutMutation,
-        registerMutation,
-      }}
-    >
+    <AuthContext.Provider value={authValue}>
       {children}
     </AuthContext.Provider>
   );
 }
 
-export function useAuth() {
-  return useContext(AuthContext);
+// Hook to use auth context
+function useAuth(): AuthContextType {
+  const context = useContext(AuthContext);
+  if (!context) {
+    throw new Error("useAuth must be used within an AuthProvider");
+  }
+  return context;
 }
 
-export { loginSchema, registerSchema };
+export { loginSchema, registerSchema, AuthProvider, useAuth };
