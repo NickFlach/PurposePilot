@@ -61,13 +61,13 @@ export default function JourneyOverview({ progressData, dailyInsight }: JourneyO
                 <div className="flex justify-between mb-1">
                   <span className="text-sm font-medium">Self-Awareness</span>
                   <span className="text-sm font-medium">
-                    {progressData?.strengthsData?.selfAwareness || 72}%
+                    {progressData?.strengthsData?.selfAwareness || 0}%
                   </span>
                 </div>
                 <div className="h-2 rounded-full bg-gray-200 dark:bg-gray-700">
                   <div 
                     className="h-2 rounded-full bg-primary-400" 
-                    style={{ width: `${progressData?.strengthsData?.selfAwareness || 72}%` }}
+                    style={{ width: `${progressData?.strengthsData?.selfAwareness || 0}%` }}
                   ></div>
                 </div>
               </div>
@@ -76,13 +76,13 @@ export default function JourneyOverview({ progressData, dailyInsight }: JourneyO
                 <div className="flex justify-between mb-1">
                   <span className="text-sm font-medium">Direction Clarity</span>
                   <span className="text-sm font-medium">
-                    {progressData?.strengthsData?.directionClarity || 49}%
+                    {progressData?.strengthsData?.directionClarity || 0}%
                   </span>
                 </div>
                 <div className="h-2 rounded-full bg-gray-200 dark:bg-gray-700">
                   <div 
                     className="h-2 rounded-full bg-secondary-400" 
-                    style={{ width: `${progressData?.strengthsData?.directionClarity || 49}%` }}
+                    style={{ width: `${progressData?.strengthsData?.directionClarity || 0}%` }}
                   ></div>
                 </div>
               </div>
