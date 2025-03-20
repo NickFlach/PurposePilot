@@ -26,7 +26,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Sets up a function to check authentication
   const checkAuth = (req: any, res: any, next: any) => {
+    console.log("[AUTH CHECK] Session:", req.session);
+    console.log("[AUTH CHECK] Is authenticated:", req.isAuthenticated());
+    console.log("[AUTH CHECK] User:", req.user);
+    
     if (!req.isAuthenticated()) {
+      console.log("[AUTH CHECK] Authentication failed, returning 401");
       return res.status(401).json({ message: "Unauthorized" });
     }
     next();
