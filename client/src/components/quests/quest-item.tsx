@@ -144,7 +144,7 @@ export default function QuestItem({
         </div>
         
         {completed ? (
-          <Badge variant="success" className="flex items-center">
+          <Badge variant="outline" className="flex items-center bg-green-50 text-green-700 border-green-200 dark:bg-green-900/20 dark:text-green-300 dark:border-green-800">
             <CheckCircle className="h-3 w-3 mr-1" />
             Completed
           </Badge>

@@ -63,38 +63,120 @@ export async function getAIMentorResponse(messages: { role: string; content: str
 // Generate journal prompts
 export async function generateJournalPrompts(userContext: string): Promise<string[]> {
   try {
+    // Categories of prompts to ensure balanced reflection
+    const promptCategories = [
+      { name: "self-awareness", description: "Prompts focused on increasing understanding of oneself, personal values, identity, strengths, and areas for growth" },
+      { name: "purpose-finding", description: "Prompts that help explore one's unique purpose, meaning in life, and personal mission" },
+      { name: "emotional-intelligence", description: "Prompts related to recognizing and managing emotions, developing empathy, and building emotional resilience" },
+      { name: "relationships", description: "Prompts about connections with others, including family, friends, mentors, and community" },
+      { name: "growth-mindset", description: "Prompts that encourage embracing challenges, learning from failures, and continuous improvement" }
+    ];
+
     const response = await openai.chat.completions.create({
       model: "gpt-4o",
       messages: [
         {
           role: "system" as const,
-          content: `You are a thoughtful guide who creates deep, meaningful journaling prompts for young people on a journey of 
-          self-discovery. Create 3 journaling prompts based on the user's current stage and interests. 
-          The prompts should be thought-provoking, clear, and focused on self-reflection and growth.
-          Respond in JSON format with an array of 3 prompt strings.`
+          content: `You are an expert in personal development and journaling, specializing in generating 
+          thoughtful, tailored journal prompts that foster self-reflection and growth.
+          
+          Generate a diverse set of 5 journal prompts that are personalized based on the user's context. 
+          The prompts should be:
+          
+          1. Deep and thought-provoking, not superficial
+          2. Specific enough to provide direction, but open-ended to allow exploration
+          3. Balanced across different aspects of personal development
+          4. Varied in reflection timeframes (past, present, future)
+          5. Encourages honest self-reflection rather than shallow positivity
+          
+          Based on the user context, identify areas that would benefit from deeper reflection
+          and craft prompts that will lead to meaningful insights.`
         },
         {
           role: "user" as const,
-          content: `Generate 3 journaling prompts for me. My current context is: ${userContext}`
+          content: `Generate 5 journal prompts based on my personal context: ${userContext || "I'm on a journey of self-discovery and looking to find more purpose and meaning in my life."}`
         }
       ],
       response_format: { type: "json_object" },
+      function_call: { name: "generate_journal_prompts" },
+      functions: [
+        {
+          name: "generate_journal_prompts",
+          description: "Generate personalized journal prompts based on user context",
+          parameters: {
+            type: "object",
+            properties: {
+              prompts: {
+                type: "array",
+                description: "Array of 5 personalized journal prompts",
+                items: {
+                  type: "object",
+                  properties: {
+                    prompt: {
+                      type: "string",
+                      description: "The journal prompt text"
+                    },
+                    category: {
+                      type: "string",
+                      description: "The category of personal development this prompt addresses",
+                      enum: promptCategories.map(c => c.name)
+                    },
+                    timeframe: {
+                      type: "string", 
+                      description: "Whether this prompt focuses on past, present, or future reflection",
+                      enum: ["past", "present", "future", "timeless"]
+                    }
+                  },
+                  required: ["prompt", "category", "timeframe"]
+                }
+              }
+            },
+            required: ["prompts"]
+          }
+        }
+      ]
     });
 
-    const result = JSON.parse(response.choices[0].message.content || "{}");
-    return result.prompts || [
-      "Reflect on a time when you felt most alive and engaged. What elements were present?",
-      "What values do you hold that you're not currently honoring in your daily life?",
-      "If you could give advice to your younger self, what would you say and why?"
-    ];
+    // Extract the generated prompts from the function call response
+    let prompts: string[] = [];
+    
+    // Handle the response based on function call or content
+    if (response.choices[0]?.message?.function_call?.arguments) {
+      try {
+        const parsedArgs = JSON.parse(response.choices[0].message.function_call.arguments);
+        prompts = parsedArgs.prompts.map((p: any) => p.prompt);
+      } catch (e) {
+        console.error("Error parsing function call arguments:", e);
+      }
+    } else if (response.choices[0]?.message?.content) {
+      // Fallback to parsing the content if function call not returned
+      try {
+        const parsedContent = JSON.parse(response.choices[0].message.content);
+        if (Array.isArray(parsedContent.prompts)) {
+          prompts = parsedContent.prompts.map((p: any) => typeof p === 'object' ? p.prompt : p);
+        }
+      } catch (e) {
+        console.error("Error parsing content as JSON:", e);
+      }
+    }
+
+    // Return prompts or fallback to defaults
+    return prompts.length > 0 ? prompts : getDefaultJournalPrompts();
   } catch (error) {
     console.error("Error generating journal prompts:", error);
-    return [
-      "Reflect on a time when you felt most alive and engaged. What elements were present?",
-      "What values do you hold that you're not currently honoring in your daily life?",
-      "If you could give advice to your younger self, what would you say and why?"
-    ];
+    return getDefaultJournalPrompts();
   }
+}
+
+// Default journal prompts if API fails
+function getDefaultJournalPrompts(): string[] {
+  return [
+    "Reflect on a time when you felt most alive and engaged. What elements were present?",
+    "What values do you hold that you're not currently honoring in your daily life?",
+    "If you could give advice to your younger self, what would you say and why?",
+    "Describe a challenge you're facing right now. What would it look like if this challenge was actually an opportunity?",
+    "What would your life look like if you had unlimited courage? What would you do differently?"
+  ];
 }
 
 // Analyze pathfinder quiz results
