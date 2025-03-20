@@ -23,6 +23,7 @@ import {
   Settings,
   LogOut,
   Bot,
+  CreditCard,
 } from "lucide-react";
 
 export default function MobileNav() {
@@ -59,6 +60,7 @@ export default function MobileNav() {
     { path: "/community", label: "Community", icon: <Users className="w-5 h-5" /> },
     { path: "/journal", label: "Journal", icon: <BookOpen className="w-5 h-5" /> },
     { path: "/profile", label: "Profile", icon: <User className="w-5 h-5" /> },
+    { path: "/subscription", label: "Subscription", icon: <CreditCard className="w-5 h-5" /> },
   ];
 
   return (
