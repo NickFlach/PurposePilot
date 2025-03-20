@@ -155,11 +155,13 @@ export async function generateJournalPrompts(userContext: string): Promise<strin
           5. Encourages honest self-reflection rather than shallow positivity
           
           Based on the user context, identify areas that would benefit from deeper reflection
-          and craft prompts that will lead to meaningful insights.`
+          and craft prompts that will lead to meaningful insights.
+          
+          Provide your response in JSON format.`
         },
         {
           role: "user" as const,
-          content: `Generate 5 journal prompts based on my personal context: ${userContext || "I'm on a journey of self-discovery and looking to find more purpose and meaning in my life."}`
+          content: `Generate 5 journal prompts in JSON format based on my personal context: ${userContext || "I'm on a journey of self-discovery and looking to find more purpose and meaning in my life."}`
         }
       ],
       response_format: { type: "json_object" },
@@ -270,7 +272,7 @@ export async function analyzePathfinderResults(answers: Record<string, any>): Pr
         },
         {
           role: "user" as const,
-          content: `Analyze these pathfinder quiz answers: ${JSON.stringify(answers)}`
+          content: `Analyze these pathfinder quiz answers in JSON format: ${JSON.stringify(answers)}`
         }
       ],
       response_format: { type: "json_object" },
@@ -333,7 +335,7 @@ export async function generateDailyChallenges(userContext: string): Promise<{
         },
         {
           role: "user" as const,
-          content: `Generate 3 daily challenges for me. My current context is: ${userContext}`
+          content: `Generate 3 daily challenges in JSON format for me. My current context is: ${userContext}`
         }
       ],
       response_format: { type: "json_object" },
@@ -406,7 +408,7 @@ export async function generateDailyInsight(): Promise<{
         },
         {
           role: "user" as const,
-          content: "Generate today's insight with a powerful quote and reflection prompt."
+          content: "Generate today's insight with a powerful quote and reflection prompt in JSON format."
         }
       ],
       response_format: { type: "json_object" },
