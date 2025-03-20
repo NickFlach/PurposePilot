@@ -15,6 +15,9 @@ export interface ChatOptions {
 
 export async function getAIMentorResponse(message: string, options?: ChatOptions): Promise<string> {
   try {
+    console.log("[Client] Sending message to AI Mentor:", message);
+    console.log("[Client] Options:", options);
+    
     const formData = new FormData();
     formData.append('message', message);
     
@@ -26,9 +29,11 @@ export async function getAIMentorResponse(message: string, options?: ChatOptions
     // Add image if provided
     if (options?.imageFile) {
       formData.append('image', options.imageFile);
+      console.log("[Client] Image attached:", options.imageFile.name);
     }
     
     // Use different request approach for FormData
+    console.log("[Client] Sending request to /api/mentor/chat");
     const response = await fetch('/api/mentor/chat', {
       method: 'POST',
       body: formData,
@@ -36,13 +41,16 @@ export async function getAIMentorResponse(message: string, options?: ChatOptions
     });
     
     if (!response.ok) {
+      const errorText = await response.text();
+      console.error("[Client] Server error response:", errorText);
       throw new Error(`Server responded with ${response.status}: ${response.statusText}`);
     }
     
     const data = await response.json();
+    console.log("[Client] Received response from server:", data);
     return data.message;
   } catch (error) {
-    console.error('Error getting AI mentor response:', error);
+    console.error('[Client] Error getting AI mentor response:', error);
     throw new Error('Failed to get response from AI mentor');
   }
 }

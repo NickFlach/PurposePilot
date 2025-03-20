@@ -54,6 +54,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   
   app.post("/api/mentor/chat", checkAuth, upload.single('image'), async (req, res) => {
     try {
+      console.log("[AI MENTOR] Chat request received");
+      console.log("[AI MENTOR] Request body:", req.body);
+      console.log("[AI MENTOR] File:", req.file ? `${req.file.originalname} (${req.file.size} bytes)` : "No file uploaded");
+      
       const userId = req.user!.id;
       const message = req.body.message;
       const mentorMode = req.body.mentorMode as MentorMode | undefined;
