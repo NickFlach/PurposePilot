@@ -1,10 +1,22 @@
 import express, { type Request, Response, NextFunction } from "express";
+import session from 'express-session'; // Added: express-session
 import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
 
 const app = express();
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
+
+app.use(session({
+  secret: 'your-secret-key', // Replace with a strong, randomly generated secret
+  resave: false,
+  saveUninitialized: true,
+  cookie: { 
+    httpOnly: true, 
+    secure: process.env.NODE_ENV === 'production' // Set to true in production
+  }
+})); // Added: session middleware
+
 
 app.use((req, res, next) => {
   const start = Date.now();
