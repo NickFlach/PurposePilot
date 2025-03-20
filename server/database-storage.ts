@@ -158,9 +158,16 @@ export class DatabaseStorage implements IStorage {
   
   // Pathfinder results methods
   async createPathfinderResult(insertResult: InsertPathfinderResult): Promise<PathfinderResult> {
+    // Ensure strengthsData and suggestedPaths are correctly typed
+    const valuesToInsert = {
+      userId: insertResult.userId,
+      strengthsData: insertResult.strengthsData || null,
+      suggestedPaths: Array.isArray(insertResult.suggestedPaths) ? insertResult.suggestedPaths : null
+    };
+    
     const result = await db
       .insert(pathfinderResults)
-      .values(insertResult)
+      .values(valuesToInsert)
       .returning();
     
     return result[0];
@@ -401,12 +408,17 @@ export class DatabaseStorage implements IStorage {
     // Check if user already has a conversation
     const existingConversation = await this.getAiConversationByUserId(insertConversation.userId);
     
+    // Make sure messages is properly typed as an array
+    const typedMessages = Array.isArray(insertConversation.messages) 
+      ? insertConversation.messages 
+      : [];
+    
     if (existingConversation) {
       // Update existing conversation
       const result = await db
         .update(aiConversations)
         .set({ 
-          messages: insertConversation.messages,
+          messages: typedMessages,
           updatedAt: new Date() 
         })
         .where(eq(aiConversations.id, existingConversation.id))
@@ -414,13 +426,12 @@ export class DatabaseStorage implements IStorage {
       
       return result[0];
     } else {
-      // Create new conversation
-      const now = new Date();
+      // Create new conversation - using only the fields that exist in the schema
       const result = await db
         .insert(aiConversations)
         .values({
-          ...insertConversation,
-          updatedAt: now
+          userId: insertConversation.userId,
+          messages: typedMessages
         })
         .returning();
       

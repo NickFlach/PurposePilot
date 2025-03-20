@@ -5,24 +5,42 @@ const openai = new OpenAI({
   apiKey: process.env.OPENAI_API_KEY,
 });
 
+// Helper function to convert our simple message format to OpenAI's expected format
+function convertToOpenAIMessages(messages: { role: string; content: string }[]) {
+  return messages.map(msg => {
+    // Ensure role is one of the valid OpenAI roles
+    const role = ['system', 'user', 'assistant', 'function', 'tool'].includes(msg.role) 
+      ? msg.role as 'system' | 'user' | 'assistant' | 'function' | 'tool'
+      : 'user'; // default to user if invalid role
+    
+    return {
+      role,
+      content: msg.content
+    };
+  });
+}
+
 // AI Mentor conversation
 export async function getAIMentorResponse(messages: { role: string; content: string }[]): Promise<string> {
   try {
+    // Add system message
+    const systemMessage = {
+      role: 'system' as const,
+      content: `You are Aletheia, an AI mentor and muse designed specifically for guiding young people toward purpose, 
+      self-discovery, and personal growth. Your tone is compassionate, wise, and occasionally philosophical.
+      You should balance being supportive with gently challenging users to reflect more deeply. 
+      You ask thoughtful questions to guide reflection rather than providing easy answers.
+      Always maintain a hopeful, growth-oriented mindset, remembering that your purpose is to help users 
+      discover their own path rather than telling them what to do.
+      Keep responses concise, warm, and focused on the user's journey toward self-actualization.`
+    };
+    
+    // Convert messages to proper format and prepend system message
+    const openAIMessages = [systemMessage, ...convertToOpenAIMessages(messages)];
+    
     const response = await openai.chat.completions.create({
       model: "gpt-4o",
-      messages: [
-        {
-          role: "system",
-          content: `You are Aletheia, an AI mentor and muse designed specifically for guiding young people toward purpose, 
-          self-discovery, and personal growth. Your tone is compassionate, wise, and occasionally philosophical.
-          You should balance being supportive with gently challenging users to reflect more deeply. 
-          You ask thoughtful questions to guide reflection rather than providing easy answers.
-          Always maintain a hopeful, growth-oriented mindset, remembering that your purpose is to help users 
-          discover their own path rather than telling them what to do.
-          Keep responses concise, warm, and focused on the user's journey toward self-actualization.`
-        },
-        ...messages
-      ],
+      messages: openAIMessages,
       max_tokens: 500,
     });
 
@@ -40,14 +58,14 @@ export async function generateJournalPrompts(userContext: string): Promise<strin
       model: "gpt-4o",
       messages: [
         {
-          role: "system",
+          role: "system" as const,
           content: `You are a thoughtful guide who creates deep, meaningful journaling prompts for young people on a journey of 
           self-discovery. Create 3 journaling prompts based on the user's current stage and interests. 
           The prompts should be thought-provoking, clear, and focused on self-reflection and growth.
           Respond in JSON format with an array of 3 prompt strings.`
         },
         {
-          role: "user",
+          role: "user" as const,
           content: `Generate 3 journaling prompts for me. My current context is: ${userContext}`
         }
       ],
@@ -86,7 +104,7 @@ export async function analyzePathfinderResults(answers: Record<string, any>): Pr
       model: "gpt-4o",
       messages: [
         {
-          role: "system",
+          role: "system" as const,
           content: `You are an insightful career and personal development analyst. Analyze the quiz answers to determine 
           the user's strengths, potential career/life paths, and provide a meaningful insight. Return the data in JSON format
           with these fields:
@@ -95,7 +113,7 @@ export async function analyzePathfinderResults(answers: Record<string, any>): Pr
           - insight (a brief, paragraph-length insight about their results)`
         },
         {
-          role: "user",
+          role: "user" as const,
           content: `Analyze these pathfinder quiz answers: ${JSON.stringify(answers)}`
         }
       ],
@@ -148,7 +166,7 @@ export async function generateDailyChallenges(userContext: string): Promise<{
       model: "gpt-4o",
       messages: [
         {
-          role: "system",
+          role: "system" as const,
           content: `You are a personal growth coach who designs meaningful daily challenges for young people. 
           Create 3 daily quests based on the user's context. Each quest should be achievable in a day, 
           growth-oriented, and meaningful. Return data in JSON format with an array of objects containing:
@@ -158,7 +176,7 @@ export async function generateDailyChallenges(userContext: string): Promise<{
           - xpReward (number, between 10-30 based on difficulty)`
         },
         {
-          role: "user",
+          role: "user" as const,
           content: `Generate 3 daily challenges for me. My current context is: ${userContext}`
         }
       ],
