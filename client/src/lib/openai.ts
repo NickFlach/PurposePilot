@@ -40,10 +40,28 @@ export async function getAIMentorResponse(message: string, options?: ChatOptions
       credentials: 'include',
     });
     
+    if (response.status === 401) {
+      console.error("[Client] Authentication error: User not authenticated (401)");
+      throw new Error("Authentication required. Please log in again.");
+    }
+    
     if (!response.ok) {
-      const errorText = await response.text();
-      console.error("[Client] Server error response:", errorText);
-      throw new Error(`Server responded with ${response.status}: ${response.statusText}`);
+      let errorMessage = `Server responded with ${response.status}: ${response.statusText}`;
+      try {
+        const errorText = await response.text();
+        console.error("[Client] Server error response:", errorText);
+        
+        // Try to parse as JSON to get more detailed error
+        const errorData = JSON.parse(errorText);
+        if (errorData && errorData.message) {
+          errorMessage = errorData.message;
+        }
+      } catch (parseError) {
+        // If parsing fails, use the default error message
+        console.error("[Client] Error parsing error response:", parseError);
+      }
+      
+      throw new Error(errorMessage);
     }
     
     const data = await response.json();
@@ -51,32 +69,69 @@ export async function getAIMentorResponse(message: string, options?: ChatOptions
     return data.message;
   } catch (error) {
     console.error('[Client] Error getting AI mentor response:', error);
+    if (error instanceof Error) {
+      throw error; // Re-throw the specific error
+    }
     throw new Error('Failed to get response from AI mentor');
   }
 }
 
 export async function getConversationHistory(): Promise<ConversationMessage[]> {
   try {
-    const response = await apiRequest('GET', '/api/mentor/conversation');
-    const data = await response.json();
-    // Make sure we always return an array, even if the API returns null or not an array
-    if (!data.messages || !Array.isArray(data.messages)) {
-      console.warn('Conversation history is not an array, returning empty array instead');
+    console.log("[Client] Fetching conversation history");
+    // Use direct fetch with credentials instead of apiRequest
+    const response = await fetch('/api/mentor/conversation', {
+      credentials: 'include'
+    });
+    
+    if (response.status === 401) {
+      console.error("[Client] Authentication error when fetching conversation: User not authenticated (401)");
       return [];
     }
+    
+    if (!response.ok) {
+      console.error(`[Client] Error fetching conversation history: ${response.status} ${response.statusText}`);
+      return [];
+    }
+    
+    const data = await response.json();
+    console.log("[Client] Received conversation history:", data);
+    
+    // Make sure we always return an array, even if the API returns null or not an array
+    if (!data.messages || !Array.isArray(data.messages)) {
+      console.warn('[Client] Conversation history is not an array, returning empty array instead');
+      return [];
+    }
+    
     return data.messages;
   } catch (error) {
-    console.error('Error getting conversation history:', error);
+    console.error('[Client] Error getting conversation history:', error);
     return [];
   }
 }
 
 export async function clearConversationHistory(): Promise<boolean> {
   try {
-    const response = await apiRequest('DELETE', '/api/mentor/conversation');
-    return response.ok;
+    console.log("[Client] Clearing conversation history");
+    const response = await fetch('/api/mentor/conversation', {
+      method: 'DELETE',
+      credentials: 'include'
+    });
+    
+    if (response.status === 401) {
+      console.error("[Client] Authentication error when clearing conversation: User not authenticated (401)");
+      return false;
+    }
+    
+    if (!response.ok) {
+      console.error(`[Client] Error clearing conversation history: ${response.status} ${response.statusText}`);
+      return false;
+    }
+    
+    console.log("[Client] Successfully cleared conversation history");
+    return true;
   } catch (error) {
-    console.error('Error clearing conversation history:', error);
+    console.error('[Client] Error clearing conversation history:', error);
     return false;
   }
 }

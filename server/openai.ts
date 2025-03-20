@@ -8,22 +8,42 @@ const openai = new OpenAI({
 // Helper function to convert our simple message format to OpenAI's expected format
 function convertToOpenAIMessages(messages: { role: string; content: string }[]) {
   return messages.map(msg => {
-    // Handle function role separately
-    if (msg.role === 'function') {
+    // Properly type and handle messages based on role
+    if (msg.role === 'system') {
+      return {
+        role: 'system' as const,
+        content: msg.content
+      };
+    } 
+    else if (msg.role === 'user') {
+      return {
+        role: 'user' as const,
+        content: msg.content
+      };
+    }
+    else if (msg.role === 'assistant') {
+      return {
+        role: 'assistant' as const,
+        content: msg.content
+      };
+    }
+    else if (msg.role === 'function') {
       return {
         role: 'function' as const,
         name: 'default_function',
         content: msg.content
       };
     }
+    else if (msg.role === 'tool') {
+      return {
+        role: 'tool' as const,
+        content: msg.content
+      };
+    }
     
-    // Ensure role is one of the valid OpenAI roles
-    const role = ['system', 'user', 'assistant', 'tool'].includes(msg.role) 
-      ? msg.role as 'system' | 'user' | 'assistant' | 'tool'
-      : 'user'; // default to user if invalid role
-    
+    // Default to user for any other roles
     return {
-      role,
+      role: 'user' as const,
       content: msg.content
     };
   });

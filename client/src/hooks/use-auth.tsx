@@ -79,7 +79,28 @@ function AuthProvider({ children }: { children: ReactNode }) {
     isLoading,
   } = useQuery<UserData | null>({
     queryKey: ["/api/user"],
-    queryFn: getQueryFn({ on401: "returnNull" }),
+    queryFn: async ({ queryKey }) => {
+      try {
+        const res = await fetch(queryKey[0] as string, {
+          credentials: "include",
+        });
+        
+        if (res.status === 401) {
+          console.log("[Auth] User not authenticated, returning null");
+          return null;
+        }
+        
+        if (!res.ok) {
+          console.error("[Auth] Error fetching user data:", res.status, res.statusText);
+          throw new Error(`Error fetching user data: ${res.status} ${res.statusText}`);
+        }
+        
+        return await res.json();
+      } catch (error) {
+        console.error("[Auth] Error in auth query function:", error);
+        return null;
+      }
+    },
     retry: false,
     refetchOnWindowFocus: false,
   });
