@@ -1,235 +1,383 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { ArrowRight, ArrowLeft, Brain, Bot, Rocket, Star, CheckCircle2 } from 'lucide-react';
+import { Card, CardContent } from '@/components/ui/card';
+import { 
+  ArrowRight, 
+  ArrowLeft, 
+  X, 
+  Compass, 
+  Bot, 
+  HeartHandshake, 
+  CheckCircle, 
+  Brain, 
+  LightbulbIcon, 
+  RefreshCw,
+  Dices
+} from 'lucide-react';
+import { Progress } from '@/components/ui/progress';
+import { Badge } from '@/components/ui/badge';
 
 interface OnboardingGuideProps {
-  onPlanSelect: (planTier: string) => void;
+  onPlanSelect: (tier: string) => void;
   onClose: () => void;
 }
 
+type Question = {
+  id: string;
+  text: string;
+  options: {
+    id: string;
+    text: string;
+    icon?: React.ReactNode;
+    planWeight: {
+      basic: number;
+      mentor: number;
+      premium: number;
+    };
+  }[];
+};
+
 export function OnboardingGuide({ onPlanSelect, onClose }: OnboardingGuideProps) {
   const [currentStep, setCurrentStep] = useState(0);
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [result, setResult] = useState<string | null>(null);
   
-  const steps = [
+  const questions: Question[] = [
     {
-      title: "Welcome to Project Aletheia",
-      description: "Let's find the right subscription plan for your personal growth journey.",
-      content: (
-        <div className="space-y-6 py-4">
-          <p className="text-center">
-            Project Aletheia offers personalized plans to help you discover your purpose, build meaningful connections,
-            and achieve personal growth through AI-powered mentorship and development tools.
-          </p>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 py-4">
-            <div className="flex flex-col items-center text-center p-4 rounded-lg border bg-card">
-              <Brain className="h-8 w-8 text-primary mb-2" />
-              <h3 className="font-medium">AI Mentorship</h3>
-              <p className="text-sm text-muted-foreground">Personalized guidance through your growth journey</p>
-            </div>
-            <div className="flex flex-col items-center text-center p-4 rounded-lg border bg-card">
-              <Star className="h-8 w-8 text-primary mb-2" />
-              <h3 className="font-medium">Structured Growth</h3>
-              <p className="text-sm text-muted-foreground">Journey tracking, quests and achievements</p>
-            </div>
-            <div className="flex flex-col items-center text-center p-4 rounded-lg border bg-card">
-              <Bot className="h-8 w-8 text-primary mb-2" />
-              <h3 className="font-medium">Personal Agent</h3>
-              <p className="text-sm text-muted-foreground">Smart assistance for real-world actions</p>
-            </div>
-          </div>
-        </div>
-      )
+      id: 'goal',
+      text: 'What\'s your primary goal with Aletheia?',
+      options: [
+        { 
+          id: 'self_reflection', 
+          text: 'Self-reflection and personal insights', 
+          icon: <Brain className="h-5 w-5" />,
+          planWeight: { basic: 6, mentor: 9, premium: 5 } 
+        },
+        { 
+          id: 'guidance', 
+          text: 'Guidance and mentorship', 
+          icon: <Compass className="h-5 w-5" />,
+          planWeight: { basic: 3, mentor: 9, premium: 7 } 
+        },
+        { 
+          id: 'personal_growth', 
+          text: 'Structured personal growth', 
+          icon: <RefreshCw className="h-5 w-5" />,
+          planWeight: { basic: 5, mentor: 7, premium: 9 } 
+        },
+        { 
+          id: 'explore', 
+          text: 'Just exploring my options', 
+          icon: <Dices className="h-5 w-5" />,
+          planWeight: { basic: 8, mentor: 5, premium: 3 } 
+        }
+      ]
     },
     {
-      title: "What are your goals?",
-      description: "This helps us recommend the right plan for your needs.",
-      content: (
-        <div className="space-y-6 py-4">
-          <Tabs defaultValue="discovery" className="w-full">
-            <TabsList className="grid grid-cols-3 w-full">
-              <TabsTrigger value="discovery">Self-Discovery</TabsTrigger>
-              <TabsTrigger value="growth">Personal Growth</TabsTrigger>
-              <TabsTrigger value="mastery">Life Mastery</TabsTrigger>
-            </TabsList>
-            <TabsContent value="discovery" className="pt-4">
-              <div className="space-y-4">
-                <h3 className="font-medium text-lg">You want to discover your path</h3>
-                <p>Perfect for beginners on their personal development journey. You're looking to understand yourself better and find direction.</p>
-                <div className="bg-muted p-4 rounded-lg">
-                  <p className="font-medium">Recommended Plan: Basic</p>
-                  <Button 
-                    variant="ghost" 
-                    size="sm" 
-                    className="mt-2" 
-                    onClick={() => onPlanSelect('basic')}
-                  >
-                    View Basic Plan <ArrowRight className="ml-2 h-4 w-4" />
-                  </Button>
-                </div>
-              </div>
-            </TabsContent>
-            <TabsContent value="growth" className="pt-4">
-              <div className="space-y-4">
-                <h3 className="font-medium text-lg">You're actively working on personal growth</h3>
-                <p>You're committed to making progress and want AI assistance to accelerate your journey with thoughtful guidance.</p>
-                <div className="bg-muted p-4 rounded-lg">
-                  <p className="font-medium">Recommended Plan: AI Mentor</p>
-                  <Button 
-                    variant="ghost" 
-                    size="sm" 
-                    className="mt-2" 
-                    onClick={() => onPlanSelect('mentor')}
-                  >
-                    View AI Mentor Plan <ArrowRight className="ml-2 h-4 w-4" />
-                  </Button>
-                </div>
-              </div>
-            </TabsContent>
-            <TabsContent value="mastery" className="pt-4">
-              <div className="space-y-4">
-                <h3 className="font-medium text-lg">You're ready for comprehensive transformation</h3>
-                <p>You want the most advanced tools to take your life to the next level with AI-powered assistance across all areas.</p>
-                <div className="bg-muted p-4 rounded-lg">
-                  <p className="font-medium">Recommended Plan: Premium</p>
-                  <Button 
-                    variant="ghost" 
-                    size="sm" 
-                    className="mt-2" 
-                    onClick={() => onPlanSelect('premium')}
-                  >
-                    View Premium Plan <ArrowRight className="ml-2 h-4 w-4" />
-                  </Button>
-                </div>
-              </div>
-            </TabsContent>
-          </Tabs>
-        </div>
-      )
+      id: 'time',
+      text: 'How much time can you commit to personal development?',
+      options: [
+        { 
+          id: 'minimal', 
+          text: 'A few minutes when I can', 
+          planWeight: { basic: 8, mentor: 5, premium: 3 } 
+        },
+        { 
+          id: 'some', 
+          text: '15-30 minutes daily', 
+          planWeight: { basic: 6, mentor: 8, premium: 6 } 
+        },
+        { 
+          id: 'dedicated', 
+          text: 'Dedicated time several days a week', 
+          planWeight: { basic: 3, mentor: 7, premium: 9 } 
+        },
+        { 
+          id: 'serious', 
+          text: 'I\'m serious about making this a priority', 
+          planWeight: { basic: 2, mentor: 6, premium: 10 } 
+        }
+      ]
     },
     {
-      title: "Plan Comparison",
-      description: "See how our subscription plans compare",
-      content: (
-        <div className="space-y-6 py-4">
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse">
-              <thead>
-                <tr>
-                  <th className="text-left p-2">Features</th>
-                  <th className="p-2 text-center">Basic</th>
-                  <th className="p-2 text-center">AI Mentor</th>
-                  <th className="p-2 text-center">Premium</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr className="border-t">
-                  <td className="p-2">Personal Dashboard</td>
-                  <td className="p-2 text-center"><CheckCircle2 className="inline h-4 w-4 text-primary" /></td>
-                  <td className="p-2 text-center"><CheckCircle2 className="inline h-4 w-4 text-primary" /></td>
-                  <td className="p-2 text-center"><CheckCircle2 className="inline h-4 w-4 text-primary" /></td>
-                </tr>
-                <tr className="border-t">
-                  <td className="p-2">Daily Quests</td>
-                  <td className="p-2 text-center"><CheckCircle2 className="inline h-4 w-4 text-primary" /></td>
-                  <td className="p-2 text-center"><CheckCircle2 className="inline h-4 w-4 text-primary" /></td>
-                  <td className="p-2 text-center"><CheckCircle2 className="inline h-4 w-4 text-primary" /></td>
-                </tr>
-                <tr className="border-t">
-                  <td className="p-2">Journey Tracking</td>
-                  <td className="p-2 text-center"><CheckCircle2 className="inline h-4 w-4 text-primary" /></td>
-                  <td className="p-2 text-center"><CheckCircle2 className="inline h-4 w-4 text-primary" /></td>
-                  <td className="p-2 text-center"><CheckCircle2 className="inline h-4 w-4 text-primary" /></td>
-                </tr>
-                <tr className="border-t">
-                  <td className="p-2">Community Access</td>
-                  <td className="p-2 text-center"><CheckCircle2 className="inline h-4 w-4 text-primary" /></td>
-                  <td className="p-2 text-center"><CheckCircle2 className="inline h-4 w-4 text-primary" /></td>
-                  <td className="p-2 text-center"><CheckCircle2 className="inline h-4 w-4 text-primary" /></td>
-                </tr>
-                <tr className="border-t">
-                  <td className="p-2">AI Mentor Sessions</td>
-                  <td className="p-2 text-center">5/month</td>
-                  <td className="p-2 text-center">Unlimited</td>
-                  <td className="p-2 text-center">Unlimited</td>
-                </tr>
-                <tr className="border-t">
-                  <td className="p-2">Advanced Assessments</td>
-                  <td className="p-2 text-center">—</td>
-                  <td className="p-2 text-center"><CheckCircle2 className="inline h-4 w-4 text-primary" /></td>
-                  <td className="p-2 text-center"><CheckCircle2 className="inline h-4 w-4 text-primary" /></td>
-                </tr>
-                <tr className="border-t">
-                  <td className="p-2">Personal Agent</td>
-                  <td className="p-2 text-center">—</td>
-                  <td className="p-2 text-center">—</td>
-                  <td className="p-2 text-center"><CheckCircle2 className="inline h-4 w-4 text-primary" /></td>
-                </tr>
-                <tr className="border-t">
-                  <td className="p-2">Action Planning</td>
-                  <td className="p-2 text-center">—</td>
-                  <td className="p-2 text-center">—</td>
-                  <td className="p-2 text-center"><CheckCircle2 className="inline h-4 w-4 text-primary" /></td>
-                </tr>
-                <tr className="border-t">
-                  <td className="p-2">Monthly Price</td>
-                  <td className="p-2 text-center font-medium">$2</td>
-                  <td className="p-2 text-center font-medium">$12</td>
-                  <td className="p-2 text-center font-medium">$32</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )
+      id: 'ai_comfort',
+      text: 'How do you feel about AI-assisted personal development?',
+      options: [
+        { 
+          id: 'skeptical', 
+          text: 'Skeptical, prefer human-designed content', 
+          planWeight: { basic: 9, mentor: 4, premium: 2 } 
+        },
+        { 
+          id: 'curious', 
+          text: 'Curious but cautious', 
+          planWeight: { basic: 7, mentor: 8, premium: 5 } 
+        },
+        { 
+          id: 'comfortable', 
+          text: 'Comfortable with AI guidance', 
+          planWeight: { basic: 3, mentor: 9, premium: 7 } 
+        },
+        { 
+          id: 'enthusiastic', 
+          text: 'Enthusiastic about AI-powered growth', 
+          planWeight: { basic: 1, mentor: 6, premium: 10 } 
+        }
+      ]
+    },
+    {
+      id: 'support',
+      text: 'What kind of support would be most valuable to you?',
+      options: [
+        { 
+          id: 'tools', 
+          text: 'Simple tools for self-guided development', 
+          planWeight: { basic: 10, mentor: 5, premium: 3 } 
+        },
+        { 
+          id: 'reflection', 
+          text: 'A reflective partner for deeper insights', 
+          planWeight: { basic: 3, mentor: 10, premium: 6 } 
+        },
+        { 
+          id: 'action', 
+          text: 'Action plans and specific recommendations', 
+          planWeight: { basic: 2, mentor: 6, premium: 10 } 
+        },
+        { 
+          id: 'comprehensive', 
+          text: 'Comprehensive support across all areas', 
+          planWeight: { basic: 1, mentor: 5, premium: 10 } 
+        }
+      ]
     }
   ];
-
-  const handleNext = () => {
-    if (currentStep < steps.length - 1) {
+  
+  const handleAnswer = (optionId: string) => {
+    const newAnswers = { ...answers, [questions[currentStep].id]: optionId };
+    setAnswers(newAnswers);
+    
+    if (currentStep < questions.length - 1) {
       setCurrentStep(currentStep + 1);
+    } else {
+      // Calculate results
+      calculateRecommendation(newAnswers);
     }
   };
-
-  const handleBack = () => {
+  
+  const calculateRecommendation = (userAnswers: Record<string, string>) => {
+    let scores = { basic: 0, mentor: 0, premium: 0 };
+    
+    // Calculate score for each plan based on answers
+    Object.entries(userAnswers).forEach(([questionId, answerId]) => {
+      const question = questions.find(q => q.id === questionId);
+      if (question) {
+        const option = question.options.find(o => o.id === answerId);
+        if (option) {
+          scores.basic += option.planWeight.basic;
+          scores.mentor += option.planWeight.mentor;
+          scores.premium += option.planWeight.premium;
+        }
+      }
+    });
+    
+    // Normalize scores (0-100)
+    const maxPossible = questions.length * 10; // Max possible score per plan
+    scores.basic = Math.round((scores.basic / maxPossible) * 100);
+    scores.mentor = Math.round((scores.mentor / maxPossible) * 100);
+    scores.premium = Math.round((scores.premium / maxPossible) * 100);
+    
+    // Find highest score
+    let recommendation: string;
+    if (scores.premium > scores.mentor && scores.premium > scores.basic) {
+      recommendation = 'premium';
+    } else if (scores.mentor > scores.basic) {
+      recommendation = 'mentor';
+    } else {
+      recommendation = 'basic';
+    }
+    
+    setResult(recommendation);
+  };
+  
+  const handlePrevious = () => {
     if (currentStep > 0) {
       setCurrentStep(currentStep - 1);
     }
   };
+  
+  const handleReset = () => {
+    setCurrentStep(0);
+    setAnswers({});
+    setResult(null);
+  };
+  
+  const handleSelectPlan = () => {
+    if (result) {
+      onPlanSelect(result);
+    }
+  };
+
+  const planIcons = {
+    basic: <Compass className="h-6 w-6" />,
+    mentor: <Bot className="h-6 w-6" />,
+    premium: <HeartHandshake className="h-6 w-6" />
+  };
+  
+  const planTitles = {
+    basic: 'Basic Plan',
+    mentor: 'AI Mentor Plan',
+    premium: 'Premium Plan'
+  };
+  
+  const planDescriptions = {
+    basic: 'Essential tools for self-guided growth',
+    mentor: 'AI-powered guidance and reflection',
+    premium: 'Comprehensive development with agent assistance'
+  };
+  
+  const planRecommendations = {
+    basic: 'Based on your preferences, the Basic Plan offers a good starting point for self-guided exploration with core tools and community access.',
+    mentor: 'The AI Mentor Plan aligns with your needs, providing personalized guidance and enhanced tools for a deeper growth experience.',
+    premium: 'For your level of commitment and goals, the Premium Plan offers the most comprehensive support with personalized agent assistance.'
+  };
 
   return (
-    <Card className="w-full max-w-4xl mx-auto">
-      <CardHeader>
-        <CardTitle>{steps[currentStep].title}</CardTitle>
-        <CardDescription>{steps[currentStep].description}</CardDescription>
-      </CardHeader>
-      <CardContent>
-        {steps[currentStep].content}
-        
-        <div className="flex justify-between mt-6">
-          <Button 
-            variant="outline" 
-            onClick={currentStep === 0 ? onClose : handleBack}
-          >
-            {currentStep === 0 ? 'Skip Guide' : (
-              <>
-                <ArrowLeft className="mr-2 h-4 w-4" /> Back
-              </>
-            )}
-          </Button>
+    <div className="bg-card border rounded-lg shadow-sm p-6 relative">
+      <Button 
+        variant="ghost" 
+        size="icon" 
+        className="absolute right-2 top-2" 
+        onClick={onClose}
+      >
+        <X className="h-4 w-4" />
+      </Button>
+      
+      {result ? (
+        // Results view
+        <div className="space-y-6">
+          <div className="text-center mb-8">
+            <h2 className="text-2xl font-bold mb-2">Your Recommended Plan</h2>
+            <p className="text-muted-foreground">
+              Based on your answers, we think this plan would be the best fit for your needs.
+            </p>
+          </div>
           
-          {currentStep < steps.length - 1 ? (
-            <Button onClick={handleNext}>
-              Next <ArrowRight className="ml-2 h-4 w-4" />
+          <div className="flex flex-col items-center mb-6">
+            <div className="bg-primary/10 p-4 rounded-full mb-4">
+              {result && planIcons[result as keyof typeof planIcons]}
+            </div>
+            <h3 className="text-xl font-bold flex items-center gap-2">
+              {result && planTitles[result as keyof typeof planTitles]}
+              <CheckCircle className="h-5 w-5 text-green-500" />
+            </h3>
+            <p className="text-muted-foreground mt-1">
+              {result && planDescriptions[result as keyof typeof planDescriptions]}
+            </p>
+          </div>
+          
+          <div className="bg-muted p-4 rounded-lg mb-6">
+            <h4 className="font-medium mb-2">Why This Plan?</h4>
+            <p className="text-sm">
+              {result && planRecommendations[result as keyof typeof planRecommendations]}
+            </p>
+          </div>
+          
+          <div className="flex flex-col gap-4 mb-4">
+            <h4 className="font-medium">Plan Match Analysis</h4>
+            <div className="space-y-4">
+              <div>
+                <div className="flex justify-between mb-1">
+                  <span className="text-sm">Basic Plan</span>
+                  <span className="text-sm">{answers.basic}%</span>
+                </div>
+                <Progress value={answers.basic} className="h-2" />
+              </div>
+              <div>
+                <div className="flex justify-between mb-1">
+                  <span className="text-sm">AI Mentor Plan</span>
+                  <span className="text-sm">{answers.mentor}%</span>
+                </div>
+                <Progress value={answers.mentor} className="h-2" />
+              </div>
+              <div>
+                <div className="flex justify-between mb-1">
+                  <span className="text-sm">Premium Plan</span>
+                  <span className="text-sm">{answers.premium}%</span>
+                </div>
+                <Progress value={answers.premium} className="h-2" />
+              </div>
+            </div>
+          </div>
+          
+          <div className="flex justify-between gap-4 mt-8">
+            <Button variant="outline" onClick={handleReset}>
+              Start Over
             </Button>
-          ) : (
-            <Button onClick={onClose}>
-              View All Plans
+            <Button onClick={handleSelectPlan}>
+              View {result && planTitles[result as keyof typeof planTitles]} <ArrowRight className="ml-2 h-4 w-4" />
             </Button>
-          )}
+          </div>
         </div>
-      </CardContent>
-    </Card>
+      ) : (
+        // Questions view
+        <div>
+          <div className="mb-8">
+            <div className="flex justify-between mb-2 text-sm text-muted-foreground">
+              <span>Question {currentStep + 1} of {questions.length}</span>
+              <span>{Math.round(((currentStep + 1) / questions.length) * 100)}% Complete</span>
+            </div>
+            <Progress value={((currentStep + 1) / questions.length) * 100} className="h-2" />
+          </div>
+          
+          <div className="text-center mb-8">
+            <h2 className="text-2xl font-bold mb-2">Find Your Ideal Plan</h2>
+            <p className="text-muted-foreground">
+              Answer a few questions to get a personalized plan recommendation.
+            </p>
+          </div>
+          
+          <div className="mb-8">
+            <h3 className="text-xl font-medium mb-6">{questions[currentStep].text}</h3>
+            <div className="grid gap-4">
+              {questions[currentStep].options.map(option => (
+                <Card 
+                  key={option.id}
+                  className={`
+                    border-2 cursor-pointer transition-all hover:border-primary 
+                    ${answers[questions[currentStep].id] === option.id ? 'border-primary bg-primary/5' : 'border-border'}
+                  `}
+                  onClick={() => handleAnswer(option.id)}
+                >
+                  <CardContent className="p-4 flex items-center gap-3">
+                    {option.icon && <div className="text-primary">{option.icon}</div>}
+                    <div className="flex-grow">{option.text}</div>
+                    {answers[questions[currentStep].id] === option.id && (
+                      <CheckCircle className="h-5 w-5 text-primary flex-shrink-0" />
+                    )}
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          </div>
+          
+          <div className="flex justify-between mt-8">
+            <Button 
+              variant="outline" 
+              onClick={handlePrevious}
+              disabled={currentStep === 0}
+            >
+              <ArrowLeft className="mr-2 h-4 w-4" /> Previous
+            </Button>
+            <Button 
+              variant="outline" 
+              onClick={onClose}
+            >
+              Skip Guide
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
