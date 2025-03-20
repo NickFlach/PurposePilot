@@ -2,6 +2,7 @@ import { apiRequest } from './queryClient';
 
 // Types for agent actions
 export interface GoalAction {
+  id?: number;
   category: string;
   goal: string;
   deadline?: string;
@@ -11,15 +12,19 @@ export interface GoalAction {
 }
 
 export interface ResourceAction {
+  id?: number;
   category: string;
   focus: string;
   difficulty: string;
   timeCommitment: string;
   recommendedAt: string;
   completed: boolean;
+  url?: string;
+  description?: string;
 }
 
 export interface ReflectionPromptAction {
+  id?: number;
   theme: string;
   questions: string[];
   context?: string;
@@ -27,6 +32,7 @@ export interface ReflectionPromptAction {
 }
 
 export interface ExerciseAction {
+  id?: number;
   type: string;
   instructions: string;
   duration: string;
@@ -52,10 +58,28 @@ export interface AgentResponse {
   insights?: string[];
 }
 
-// Main function to send message to agent
-export async function sendAgentMessage(message: string): Promise<AgentResponse> {
+export interface AgentConversation {
+  id: number;
+  title: string;
+  lastMessageAt: string;
+  messageCount: number;
+}
+
+/**
+ * Main function to send message to agent
+ * Uses the enhanced context system to provide a more personalized experience
+ */
+export async function sendAgentMessage(
+  message: string, 
+  conversationId?: number,
+  includeContext: boolean = true
+): Promise<AgentResponse> {
   try {
-    const response = await apiRequest('POST', '/api/agent/chat', { message });
+    const response = await apiRequest('POST', '/api/agent/chat', { 
+      message,
+      conversationId,
+      includeContext
+    });
     
     // Parse the response
     const data = await response.json();
@@ -72,29 +96,96 @@ export async function sendAgentMessage(message: string): Promise<AgentResponse> 
   }
 }
 
-// Function to fetch user's goals from the API
+/**
+ * Get all user conversations with the agent
+ */
+export async function fetchConversations(): Promise<AgentConversation[]> {
+  try {
+    const response = await apiRequest('GET', '/api/agent/conversations');
+    const data = await response.json();
+    return data.conversations || [];
+  } catch (error) {
+    console.error('Error fetching conversations:', error);
+    return [];
+  }
+}
+
+/**
+ * Get specific conversation history
+ */
+export async function fetchConversationMessages(conversationId: number): Promise<any[]> {
+  try {
+    const response = await apiRequest('GET', `/api/agent/conversations/${conversationId}`);
+    const data = await response.json();
+    return data.messages || [];
+  } catch (error) {
+    console.error('Error fetching conversation messages:', error);
+    return [];
+  }
+}
+
+/**
+ * Generate title for conversation based on content
+ */
+export async function generateConversationTitle(conversationId: number): Promise<string> {
+  try {
+    const response = await apiRequest('POST', `/api/agent/conversations/${conversationId}/title`);
+    const data = await response.json();
+    return data.title || "Conversation";
+  } catch (error) {
+    console.error('Error generating conversation title:', error);
+    return "Conversation";
+  }
+}
+
+/**
+ * Extract insights from conversation content
+ */
+export async function extractInsightsFromConversation(conversationId: number): Promise<string[]> {
+  try {
+    const response = await apiRequest('GET', `/api/agent/conversations/${conversationId}/insights`);
+    const data = await response.json();
+    return data.insights || [];
+  } catch (error) {
+    console.error('Error extracting insights:', error);
+    return [];
+  }
+}
+
+/**
+ * Function to fetch user's goals from the API
+ * Now includes rich metadata from across the user's data
+ */
 export async function fetchGoals(): Promise<GoalAction[]> {
   try {
     const response = await apiRequest('GET', '/api/agent/goals');
-    return await response.json();
+    const data = await response.json();
+    return data.goals || [];
   } catch (error) {
     console.error('Error fetching goals:', error);
     return [];
   }
 }
 
-// Function to fetch recommended resources from the API
+/**
+ * Function to fetch recommended resources from the API
+ * Now includes personalized recommendations based on user context
+ */
 export async function fetchResources(): Promise<ResourceAction[]> {
   try {
     const response = await apiRequest('GET', '/api/agent/resources');
-    return await response.json();
+    const data = await response.json();
+    return data.resources || [];
   } catch (error) {
     console.error('Error fetching resources:', error);
     return [];
   }
 }
 
-// Function to fetch reflection prompts from the API
+/**
+ * Function to fetch reflection prompts from the API
+ * Now includes prompts tailored to recent user activity
+ */
 export async function fetchReflectionPrompts(): Promise<ReflectionPromptAction[]> {
   try {
     const response = await apiRequest('GET', '/api/agent/reflections');
@@ -107,6 +198,8 @@ export async function fetchReflectionPrompts(): Promise<ReflectionPromptAction[]
       return data;
     } else if (data.reflections && Array.isArray(data.reflections)) {
       return data.reflections;
+    } else if (data.prompts && Array.isArray(data.prompts)) {
+      return data.prompts;
     } else {
       return [];
     }
@@ -116,32 +209,64 @@ export async function fetchReflectionPrompts(): Promise<ReflectionPromptAction[]
   }
 }
 
-// Function to fetch suggested exercises from the API
+/**
+ * Function to fetch suggested exercises from the API
+ * Now includes exercises that build on previous activities
+ */
 export async function fetchExercises(): Promise<ExerciseAction[]> {
   try {
     const response = await apiRequest('GET', '/api/agent/exercises');
-    return await response.json();
+    const data = await response.json();
+    return data.exercises || [];
   } catch (error) {
     console.error('Error fetching exercises:', error);
     return [];
   }
 }
 
-// Function to fetch personal insights from the API
+/**
+ * Function to fetch personal insights from the API
+ * Now includes comprehensive analysis from multiple data sources
+ */
 export async function fetchInsights(): Promise<string[]> {
   try {
     const response = await apiRequest('GET', '/api/agent/insights');
-    return await response.json();
+    const data = await response.json();
+    return data.insights || [];
   } catch (error) {
     console.error('Error fetching insights:', error);
     return [];
   }
 }
 
-// Function to mark a goal as complete
-export async function completeGoal(category: string, goal: string): Promise<boolean> {
+/**
+ * Create a new goal with intelligent default parameters
+ */
+export async function createGoal(goalData: Omit<GoalAction, 'createdAt' | 'completed'>): Promise<GoalAction | null> {
   try {
-    const response = await apiRequest('POST', '/api/agent/goals/complete', { category, goal });
+    const response = await apiRequest('POST', '/api/agent/goals', goalData);
+    const data = await response.json();
+    return data.goal || null;
+  } catch (error) {
+    console.error('Error creating goal:', error);
+    return null;
+  }
+}
+
+/**
+ * Function to mark a goal as complete
+ */
+export async function completeGoal(
+  goalId: number | string, 
+  category: string, 
+  goal: string
+): Promise<boolean> {
+  try {
+    const response = await apiRequest('POST', '/api/agent/goals/complete', { 
+      id: goalId,
+      category, 
+      goal 
+    });
     const result = await response.json();
     return result.success;
   } catch (error) {
@@ -150,10 +275,20 @@ export async function completeGoal(category: string, goal: string): Promise<bool
   }
 }
 
-// Function to mark a resource as complete
-export async function completeResource(category: string, focus: string): Promise<boolean> {
+/**
+ * Function to mark a resource as complete
+ */
+export async function completeResource(
+  resourceId: number | string, 
+  category: string, 
+  focus: string
+): Promise<boolean> {
   try {
-    const response = await apiRequest('POST', '/api/agent/resources/complete', { category, focus });
+    const response = await apiRequest('POST', '/api/agent/resources/complete', { 
+      id: resourceId,
+      category, 
+      focus 
+    });
     const result = await response.json();
     return result.success;
   } catch (error) {
@@ -162,10 +297,17 @@ export async function completeResource(category: string, focus: string): Promise
   }
 }
 
-// Function to mark an exercise as complete
-export async function completeExercise(type: string, instructions: string): Promise<boolean> {
+/**
+ * Function to mark an exercise as complete
+ */
+export async function completeExercise(
+  exerciseId: number | string, 
+  type: string, 
+  instructions: string
+): Promise<boolean> {
   try {
     const response = await apiRequest('POST', '/api/agent/exercises/complete', { 
+      id: exerciseId,
       exerciseType: type, 
       instructions 
     });
@@ -173,6 +315,26 @@ export async function completeExercise(type: string, instructions: string): Prom
     return result.success;
   } catch (error) {
     console.error('Error completing exercise:', error);
+    return false;
+  }
+}
+
+/**
+ * Function to request the agent to generate new content based on user context
+ */
+export async function generateAgentContent(
+  contentType: 'goals' | 'resources' | 'exercises' | 'reflections',
+  prompt?: string
+): Promise<boolean> {
+  try {
+    const response = await apiRequest('POST', '/api/agent/generate', {
+      contentType,
+      prompt
+    });
+    const result = await response.json();
+    return result.success;
+  } catch (error) {
+    console.error(`Error generating ${contentType}:`, error);
     return false;
   }
 }
