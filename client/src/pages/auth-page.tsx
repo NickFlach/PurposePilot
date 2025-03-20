@@ -6,7 +6,6 @@ import {
   Card, 
   CardContent, 
   CardDescription, 
-  CardFooter, 
   CardHeader, 
   CardTitle 
 } from "@/components/ui/card";
@@ -22,9 +21,12 @@ import {
 } from "@/components/ui/form";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Redirect } from "wouter";
+import { useState } from "react";
+import { Loader2 } from "lucide-react";
 
 export default function AuthPage() {
   const { user, loginMutation, registerMutation } = useAuth();
+  const [activeTab, setActiveTab] = useState<string>("login");
 
   // Login form
   const loginForm = useForm<z.infer<typeof loginSchema>>({
@@ -48,12 +50,20 @@ export default function AuthPage() {
   });
 
   // Submit handlers
-  const onLoginSubmit = (values: z.infer<typeof loginSchema>) => {
-    loginMutation.mutate(values);
+  const onLoginSubmit = async (values: z.infer<typeof loginSchema>) => {
+    try {
+      loginMutation.mutate(values);
+    } catch (error) {
+      console.error("Login error:", error);
+    }
   };
 
-  const onRegisterSubmit = (values: z.infer<typeof registerSchema>) => {
-    registerMutation.mutate(values);
+  const onRegisterSubmit = async (values: z.infer<typeof registerSchema>) => {
+    try {
+      registerMutation.mutate(values);
+    } catch (error) {
+      console.error("Registration error:", error);
+    }
   };
 
   // Redirect if already logged in
@@ -62,19 +72,23 @@ export default function AuthPage() {
   }
 
   return (
-    <div className="flex min-h-screen bg-gray-50 dark:bg-gray-900">
+    <div className="flex min-h-screen bg-background">
       <div className="flex flex-col justify-center items-center w-full lg:w-1/2 p-6 lg:p-10">
         <div className="w-full max-w-md mb-8 text-center">
-          <div className="mx-auto h-12 w-12 rounded-full bg-gradient-to-br from-primary-600 to-secondary-500 flex items-center justify-center mb-4">
-            <span className="text-white font-bold text-lg">A</span>
+          <div className="mx-auto h-12 w-12 rounded-full bg-primary flex items-center justify-center mb-4">
+            <span className="text-primary-foreground font-bold text-lg">A</span>
           </div>
           <h1 className="text-3xl font-serif font-semibold mb-2">Project Aletheia</h1>
-          <p className="text-gray-600 dark:text-gray-400">
+          <p className="text-muted-foreground">
             Begin your journey of self-discovery, purpose, and growth
           </p>
         </div>
         
-        <Tabs defaultValue="login" className="w-full max-w-md">
+        <Tabs 
+          value={activeTab} 
+          onValueChange={setActiveTab}
+          className="w-full max-w-md"
+        >
           <TabsList className="grid w-full grid-cols-2 mb-6">
             <TabsTrigger value="login">Login</TabsTrigger>
             <TabsTrigger value="register">Create Account</TabsTrigger>
@@ -123,7 +137,14 @@ export default function AuthPage() {
                       className="w-full" 
                       disabled={loginMutation.isPending}
                     >
-                      {loginMutation.isPending ? "Logging in..." : "Login"}
+                      {loginMutation.isPending ? (
+                        <>
+                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                          Logging in...
+                        </>
+                      ) : (
+                        "Login"
+                      )}
                     </Button>
                   </form>
                 </Form>
@@ -213,7 +234,14 @@ export default function AuthPage() {
                       className="w-full"
                       disabled={registerMutation.isPending}
                     >
-                      {registerMutation.isPending ? "Creating account..." : "Create Account"}
+                      {registerMutation.isPending ? (
+                        <>
+                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                          Creating account...
+                        </>
+                      ) : (
+                        "Create Account"
+                      )}
                     </Button>
                   </form>
                 </Form>
@@ -224,7 +252,7 @@ export default function AuthPage() {
       </div>
       
       {/* Hero Section - Hidden on mobile */}
-      <div className="hidden lg:flex lg:w-1/2 bg-gradient-to-br from-primary-600 to-secondary-500 flex-col justify-center items-center text-white p-10">
+      <div className="hidden lg:flex lg:w-1/2 bg-gradient-to-br from-primary to-primary/70 flex-col justify-center items-center text-primary-foreground p-10">
         <div className="max-w-lg mx-auto">
           <h2 className="text-4xl font-serif font-medium mb-6">
             A Digital Guide for Purpose, Connection, and Empowerment
