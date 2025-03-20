@@ -40,7 +40,7 @@ export const pathfinderResults = pgTable("pathfinder_results", {
   suggestedPaths: json("suggested_paths").$type<string[]>(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   assessmentType: text("assessment_type").default("core").notNull(), // core, values, strengths, emotional, learning, purpose, shadow
-  rawAnswers: json("raw_answers").$type<Record<string, any>>().notNull(), // Store raw answers for longitudinal analysis
+  rawAnswers: json("raw_answers").$type<Record<string, any>>().default({}).notNull(), // Store raw answers for longitudinal analysis
   growthMetrics: json("growth_metrics").$type<{
     [key: string]: number; // Flexible metrics based on assessment type
   }>(),
