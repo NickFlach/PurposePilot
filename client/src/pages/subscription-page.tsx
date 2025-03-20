@@ -1,13 +1,18 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/hooks/use-auth';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
-import { Check, X, Loader2 } from 'lucide-react';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Check, X, Loader2, ArrowRight, HelpCircle } from 'lucide-react';
 import { apiRequest, queryClient } from '@/lib/queryClient';
 import { useQuery } from '@tanstack/react-query';
+import { OnboardingGuide } from '@/components/subscription/onboarding-guide';
+import { PlanFeatures } from '@/components/subscription/plan-features';
+import { FAQSection } from '@/components/subscription/faq-section';
+import { PlanDetailsModal } from '@/components/subscription/plan-details-modal';
 
 interface SubscriptionPlan {
   id: number;
@@ -36,6 +41,9 @@ export default function SubscriptionPage() {
   const { user } = useAuth();
   const { toast } = useToast();
   const [loadingPlanId, setLoadingPlanId] = useState<number | null>(null);
+  const [showOnboarding, setShowOnboarding] = useState(false);
+  const [activePlanTab, setActivePlanTab] = useState<string>('all');
+  const plansRef = useRef<HTMLDivElement>(null);
 
   // Fetch subscription plans
   const { data: plansData, isLoading: plansLoading } = useQuery({
@@ -119,6 +127,15 @@ export default function SubscriptionPage() {
     }
   };
 
+  const handlePlanSelect = (tier: string) => {
+    setActivePlanTab(tier);
+    setShowOnboarding(false);
+    // Scroll to the plan cards
+    if (plansRef.current) {
+      plansRef.current.scrollIntoView({ behavior: 'smooth' });
+    }
+  };
+
   // Check if a subscription session is in the URL
   useEffect(() => {
     const checkSession = async () => {
@@ -154,6 +171,15 @@ export default function SubscriptionPage() {
     checkSession();
   }, [toast]);
 
+  // Check if this is a new user who hasn't seen the onboarding
+  useEffect(() => {
+    const hasSeenOnboarding = localStorage.getItem('subscription_onboarding_shown');
+    if (!hasSeenOnboarding && !currentSubscriptionData) {
+      setShowOnboarding(true);
+      localStorage.setItem('subscription_onboarding_shown', 'true');
+    }
+  }, [currentSubscriptionData]);
+
   if (plansLoading || subscriptionLoading) {
     return (
       <div className="flex items-center justify-center min-h-[70vh]">
@@ -164,19 +190,40 @@ export default function SubscriptionPage() {
 
   const plans = plansData || [];
   const currentSubscription = currentSubscriptionData;
+  
   const isPlanActive = (planId: number) => {
     return currentSubscription?.planId === planId && 
            (currentSubscription?.status === 'active' || currentSubscription?.status === 'canceling');
   };
 
+  const filteredPlans = activePlanTab === 'all' 
+    ? plans 
+    : plans.filter(plan => plan.tier === activePlanTab);
+
   return (
     <div className="container mx-auto py-12">
-      <div className="text-center mb-16">
-        <h1 className="text-4xl font-bold mb-4">Choose Your Growth Path</h1>
-        <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-          Invest in your personal development with our flexible subscription plans designed to support your unique journey.
-        </p>
-      </div>
+      {showOnboarding ? (
+        <div className="mb-10">
+          <OnboardingGuide 
+            onPlanSelect={handlePlanSelect} 
+            onClose={() => setShowOnboarding(false)} 
+          />
+        </div>
+      ) : (
+        <div className="mb-10 text-center">
+          <h1 className="text-4xl font-bold mb-4">Choose Your Growth Path</h1>
+          <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
+            Invest in your personal development with our flexible subscription plans designed to support your unique journey.
+          </p>
+          <Button 
+            variant="outline" 
+            className="mt-4"
+            onClick={() => setShowOnboarding(true)}
+          >
+            Help Me Choose <HelpCircle className="ml-2 h-4 w-4" />
+          </Button>
+        </div>
+      )}
 
       {/* Current subscription status */}
       {currentSubscription && (
@@ -212,15 +259,40 @@ export default function SubscriptionPage() {
         </div>
       )}
 
+      {/* Plan filtering tabs */}
+      <div className="mb-8" ref={plansRef}>
+        <Tabs 
+          defaultValue="all" 
+          value={activePlanTab} 
+          onValueChange={setActivePlanTab}
+          className="w-full max-w-md mx-auto"
+        >
+          <TabsList className="grid grid-cols-4 w-full">
+            <TabsTrigger value="all">All Plans</TabsTrigger>
+            <TabsTrigger value="basic">Basic</TabsTrigger>
+            <TabsTrigger value="mentor">AI Mentor</TabsTrigger>
+            <TabsTrigger value="premium">Premium</TabsTrigger>
+          </TabsList>
+        </Tabs>
+      </div>
+
       {/* Subscription plans */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-        {plans.map(plan => (
-          <Card key={plan.id} className={`flex flex-col ${plan.tier === 'premium' ? 'border-primary border-2' : ''}`}>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-8 mb-16">
+        {filteredPlans.map(plan => (
+          <Card 
+            key={plan.id} 
+            className={`flex flex-col ${plan.tier === 'premium' ? 'border-primary border-2 relative overflow-hidden' : ''}`}
+          >
+            {plan.tier === 'premium' && (
+              <div className="absolute top-0 right-0 bg-primary text-primary-foreground py-1 px-3 transform rotate-45 translate.x-[25%] translate-y-[25%] origin-bottom-left">
+                Popular
+              </div>
+            )}
             <CardHeader>
               <CardTitle className="flex items-center justify-between">
                 {plan.displayName}
                 {plan.tier === 'premium' && (
-                  <Badge className="ml-2">POPULAR</Badge>
+                  <Badge className="ml-2 invisible">POPULAR</Badge>
                 )}
               </CardTitle>
               <CardDescription>{plan.description}</CardDescription>
@@ -231,14 +303,22 @@ export default function SubscriptionPage() {
             </CardHeader>
             <CardContent className="flex-grow">
               <Separator className="mb-4" />
-              <ul className="space-y-2">
-                {plan.features.map((feature, index) => (
-                  <li key={index} className="flex items-start">
-                    <Check className="h-5 w-5 text-primary mr-2 mt-0.5" />
-                    <span>{feature}</span>
-                  </li>
-                ))}
-              </ul>
+              
+              {/* Detailed plan features */}
+              <PlanFeatures tier={plan.tier as 'basic' | 'mentor' | 'premium'} />
+              
+              {/* View details button with modal */}
+              <div className="mt-6 text-center">
+                <PlanDetailsModal 
+                  planTier={plan.tier as 'basic' | 'mentor' | 'premium'}
+                  trigger={
+                    <Button variant="link" size="sm" className="text-xs">
+                      Full Plan Details <ArrowRight className="h-3 w-3 ml-1" />
+                    </Button>
+                  }
+                  onSubscribe={() => handleSubscribe(plan.id)}
+                />
+              </div>
             </CardContent>
             <CardFooter>
               <Button 
@@ -256,6 +336,23 @@ export default function SubscriptionPage() {
             </CardFooter>
           </Card>
         ))}
+      </div>
+
+      {/* FAQ Section */}
+      <div className="mt-20 mb-16">
+        <FAQSection />
+      </div>
+
+      {/* Money-back guarantee */}
+      <div className="bg-muted p-8 rounded-lg mt-8 max-w-3xl mx-auto text-center">
+        <h3 className="text-xl font-semibold mb-2">30-Day Money-Back Guarantee</h3>
+        <p className="mb-4">
+          Try any plan risk-free. If you're not completely satisfied with your subscription
+          within 30 days, we'll refund your payment in full.
+        </p>
+        <Button variant="outline" onClick={() => setShowOnboarding(true)}>
+          Help Me Choose the Right Plan
+        </Button>
       </div>
     </div>
   );
