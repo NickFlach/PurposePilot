@@ -8,20 +8,10 @@ import { Button } from "@/components/ui/button";
 import { Loader2, ArrowRight } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 
+// Component removed as it's accessible via sidebar and AI Mentor Card
 export default function AiMentorPreview() {
-  const { user } = useAuth();
-  const queryClient = useQueryClient();
-  const [newMessage, setNewMessage] = useState("");
-  const [isTyping, setIsTyping] = useState(false);
-  
-  // Fetch conversation history
-  const { data: conversationData, isLoading } = useQuery({
-    queryKey: ['/api/mentor/conversation'],
-    queryFn: async () => {
-      const res = await apiRequest('GET', '/api/mentor/conversation');
-      return res.json();
-    }
-  });
+  return null;
+}
   
   // Send message mutation
   const sendMessageMutation = useMutation({
