@@ -11,6 +11,9 @@ import CommunityPage from "@/pages/community-page";
 import ProfilePage from "@/pages/profile-page";
 import PathfinderPage from "@/pages/pathfinder-page";
 import AgentPage from "@/pages/agent-page";
+import SubscriptionPage from "@/pages/subscription-page";
+import SubscriptionSuccessPage from "@/pages/subscription/success-page";
+import SubscriptionCancelPage from "@/pages/subscription/cancel-page";
 import { ProtectedRoute } from "./lib/protected-route";
 
 function App() {
@@ -27,6 +30,9 @@ function App() {
         <ProtectedRoute path="/profile" component={ProfilePage} />
         <ProtectedRoute path="/pathfinder" component={PathfinderPage} />
         <ProtectedRoute path="/agent" component={AgentPage} />
+        <ProtectedRoute path="/subscription" component={SubscriptionPage} />
+        <ProtectedRoute path="/subscription/success" component={SubscriptionSuccessPage} />
+        <ProtectedRoute path="/subscription/cancel" component={SubscriptionCancelPage} />
         <Route component={NotFound} />
       </Switch>
       <Toaster />
