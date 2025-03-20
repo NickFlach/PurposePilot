@@ -34,10 +34,41 @@ export const pathfinderResults = pgTable("pathfinder_results", {
   }>(),
   suggestedPaths: json("suggested_paths").$type<string[]>(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
+  assessmentType: text("assessment_type").default("core").notNull(), // core, values, strengths, emotional, learning, purpose, shadow
+  rawAnswers: json("raw_answers").$type<Record<string, any>>().notNull(), // Store raw answers for longitudinal analysis
+  growthMetrics: json("growth_metrics").$type<{
+    [key: string]: number; // Flexible metrics based on assessment type
+  }>(),
+  insight: text("insight"), // Store the insight for future reference
+  completionCount: integer("completion_count").default(1).notNull(), // Track how many times user has taken this assessment
 });
 
 export const insertPathfinderResultSchema = createInsertSchema(pathfinderResults)
   .omit({ id: true, createdAt: true });
+  
+export const pathfinderJourneys = pgTable("pathfinder_journeys", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").notNull().references(() => users.id),
+  startDate: timestamp("start_date").defaultNow().notNull(),
+  lastUpdateDate: timestamp("last_update_date").defaultNow().notNull(),
+  currentStage: text("current_stage").default("calling").notNull(), // calling, illumination, pathway, momentum, integration
+  stageProgress: json("stage_progress").$type<{
+    [key: string]: number; // percentage completion for each stage
+  }>().notNull(),
+  completedAssessments: json("completed_assessments").$type<string[]>().default([]).notNull(),
+  growthTrajectory: json("growth_trajectory").$type<{
+    [metric: string]: { 
+      values: number[],
+      dates: string[]
+    }
+  }>(),
+  personalInsights: json("personal_insights").$type<{
+    [category: string]: string[]
+  }>(),
+});
+
+export const insertPathfinderJourneySchema = createInsertSchema(pathfinderJourneys)
+  .omit({ id: true, startDate: true, lastUpdateDate: true });
 
 export const quests = pgTable("quests", {
   id: serial("id").primaryKey(),
@@ -142,6 +173,9 @@ export type InsertUser = z.infer<typeof insertUserSchema>;
 
 export type PathfinderResult = typeof pathfinderResults.$inferSelect;
 export type InsertPathfinderResult = z.infer<typeof insertPathfinderResultSchema>;
+
+export type PathfinderJourney = typeof pathfinderJourneys.$inferSelect;
+export type InsertPathfinderJourney = z.infer<typeof insertPathfinderJourneySchema>;
 
 export type Quest = typeof quests.$inferSelect;
 export type InsertQuest = z.infer<typeof insertQuestSchema>;

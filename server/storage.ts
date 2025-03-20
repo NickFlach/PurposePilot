@@ -27,6 +27,18 @@ export interface IStorage {
   // Pathfinder results methods
   createPathfinderResult(result: InsertPathfinderResult): Promise<PathfinderResult>;
   getPathfinderResultByUserId(userId: number): Promise<PathfinderResult | undefined>;
+  getPathfinderResultsByUserIdAndType(userId: number, assessmentType: string): Promise<PathfinderResult[]>;
+  getLatestPathfinderResultByUserIdAndType(userId: number, assessmentType: string): Promise<PathfinderResult | undefined>;
+  updatePathfinderResultCompletionCount(id: number): Promise<PathfinderResult>;
+  
+  // Pathfinder journey methods
+  createPathfinderJourney(journey: InsertPathfinderJourney): Promise<PathfinderJourney>;
+  getPathfinderJourneyByUserId(userId: number): Promise<PathfinderJourney | undefined>;
+  updatePathfinderJourneyStage(userId: number, stage: string): Promise<PathfinderJourney>;
+  updatePathfinderJourneyProgress(userId: number, stageProgress: Record<string, number>): Promise<PathfinderJourney>;
+  addCompletedAssessment(userId: number, assessmentType: string): Promise<PathfinderJourney>;
+  updateGrowthTrajectory(userId: number, metric: string, value: number): Promise<PathfinderJourney>;
+  addPersonalInsight(userId: number, category: string, insight: string): Promise<PathfinderJourney>;
   
   // Quest methods
   createQuest(quest: InsertQuest): Promise<Quest>;
@@ -75,6 +87,7 @@ export interface IStorage {
 export class MemStorage implements IStorage {
   private users: Map<number, User>;
   private pathfinderResults: Map<number, PathfinderResult>;
+  private pathfinderJourneys: Map<number, PathfinderJourney>;
   private quests: Map<number, Quest>;
   private userQuests: Map<number, UserQuest>;
   private achievements: Map<number, Achievement>;
@@ -87,6 +100,7 @@ export class MemStorage implements IStorage {
   sessionStore: any;
   currentUserId: number;
   currentPathfinderResultId: number;
+  currentPathfinderJourneyId: number;
   currentQuestId: number;
   currentUserQuestId: number;
   currentAchievementId: number;
@@ -99,6 +113,7 @@ export class MemStorage implements IStorage {
   constructor() {
     this.users = new Map();
     this.pathfinderResults = new Map();
+    this.pathfinderJourneys = new Map();
     this.quests = new Map();
     this.userQuests = new Map();
     this.achievements = new Map();
@@ -114,6 +129,7 @@ export class MemStorage implements IStorage {
     
     this.currentUserId = 1;
     this.currentPathfinderResultId = 1;
+    this.currentPathfinderJourneyId = 1;
     this.currentQuestId = 1;
     this.currentUserQuestId = 1;
     this.currentAchievementId = 1;
@@ -260,6 +276,187 @@ export class MemStorage implements IStorage {
     return Array.from(this.pathfinderResults.values()).find(
       (result) => result.userId === userId,
     );
+  }
+  
+  async getPathfinderResultsByUserIdAndType(userId: number, assessmentType: string): Promise<PathfinderResult[]> {
+    return Array.from(this.pathfinderResults.values()).filter(
+      (result) => result.userId === userId && result.assessmentType === assessmentType,
+    );
+  }
+  
+  async getLatestPathfinderResultByUserIdAndType(userId: number, assessmentType: string): Promise<PathfinderResult | undefined> {
+    const results = await this.getPathfinderResultsByUserIdAndType(userId, assessmentType);
+    if (!results.length) return undefined;
+    
+    // Sort by creation date, newest first
+    return results.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0];
+  }
+  
+  async updatePathfinderResultCompletionCount(id: number): Promise<PathfinderResult> {
+    const result = this.pathfinderResults.get(id);
+    if (!result) throw new Error("Pathfinder result not found");
+    
+    result.completionCount = (result.completionCount || 1) + 1;
+    this.pathfinderResults.set(id, result);
+    return result;
+  }
+  
+  // Pathfinder journey methods
+  async createPathfinderJourney(journey: InsertPathfinderJourney): Promise<PathfinderJourney> {
+    const id = this.currentPathfinderJourneyId++; // Use dedicated journey ID counter
+    const now = new Date();
+    const pathfinderJourney: PathfinderJourney = {
+      ...journey,
+      id,
+      startDate: now,
+      lastUpdateDate: now
+    };
+    this.pathfinderJourneys.set(id, pathfinderJourney);
+    return pathfinderJourney;
+  }
+  
+  async getPathfinderJourneyByUserId(userId: number): Promise<PathfinderJourney | undefined> {
+    return Array.from(this.pathfinderJourneys.values()).find(
+      (journey) => journey.userId === userId
+    );
+  }
+  
+  async updatePathfinderJourneyStage(userId: number, stage: string): Promise<PathfinderJourney> {
+    const journey = await this.getPathfinderJourneyByUserId(userId);
+    if (!journey) {
+      // Create a new journey if one doesn't exist
+      return this.createPathfinderJourney({
+        userId,
+        currentStage: stage,
+        stageProgress: { [stage]: 0 },
+        completedAssessments: []
+      });
+    }
+    
+    journey.currentStage = stage;
+    journey.lastUpdateDate = new Date();
+    
+    // Initialize progress for this stage if it doesn't exist
+    if (!journey.stageProgress[stage]) {
+      journey.stageProgress[stage] = 0;
+    }
+    
+    this.pathfinderJourneys.set(journey.id, journey);
+    return journey;
+  }
+  
+  async updatePathfinderJourneyProgress(userId: number, stageProgress: Record<string, number>): Promise<PathfinderJourney> {
+    const journey = await this.getPathfinderJourneyByUserId(userId);
+    if (!journey) {
+      // Create a new journey if one doesn't exist
+      return this.createPathfinderJourney({
+        userId,
+        currentStage: 'calling', // Default stage
+        stageProgress,
+        completedAssessments: []
+      });
+    }
+    
+    journey.stageProgress = { ...journey.stageProgress, ...stageProgress };
+    journey.lastUpdateDate = new Date();
+    this.pathfinderJourneys.set(journey.id, journey);
+    return journey;
+  }
+  
+  async addCompletedAssessment(userId: number, assessmentType: string): Promise<PathfinderJourney> {
+    const journey = await this.getPathfinderJourneyByUserId(userId);
+    if (!journey) {
+      // Create a new journey if one doesn't exist
+      return this.createPathfinderJourney({
+        userId,
+        currentStage: 'calling', // Default stage
+        stageProgress: { 'calling': 0 },
+        completedAssessments: [assessmentType]
+      });
+    }
+    
+    // Add assessment if not already included
+    if (!journey.completedAssessments.includes(assessmentType)) {
+      journey.completedAssessments.push(assessmentType);
+    }
+    
+    journey.lastUpdateDate = new Date();
+    this.pathfinderJourneys.set(journey.id, journey);
+    return journey;
+  }
+  
+  async updateGrowthTrajectory(userId: number, metric: string, value: number): Promise<PathfinderJourney> {
+    const journey = await this.getPathfinderJourneyByUserId(userId);
+    if (!journey) {
+      // Create a new journey with initial trajectory data
+      const initialTrajectory: Record<string, { values: number[], dates: string[] }> = {};
+      initialTrajectory[metric] = { 
+        values: [value], 
+        dates: [new Date().toISOString()] 
+      };
+      
+      return this.createPathfinderJourney({
+        userId,
+        currentStage: 'calling', // Default stage
+        stageProgress: { 'calling': 0 },
+        completedAssessments: [],
+        growthTrajectory: initialTrajectory
+      });
+    }
+    
+    // Initialize growth trajectory if needed
+    if (!journey.growthTrajectory) {
+      journey.growthTrajectory = {};
+    }
+    
+    // Initialize metric if needed
+    if (!journey.growthTrajectory[metric]) {
+      journey.growthTrajectory[metric] = { values: [], dates: [] };
+    }
+    
+    // Add new data point
+    journey.growthTrajectory[metric].values.push(value);
+    journey.growthTrajectory[metric].dates.push(new Date().toISOString());
+    
+    journey.lastUpdateDate = new Date();
+    this.pathfinderJourneys.set(journey.id, journey);
+    return journey;
+  }
+  
+  async addPersonalInsight(userId: number, category: string, insight: string): Promise<PathfinderJourney> {
+    const journey = await this.getPathfinderJourneyByUserId(userId);
+    if (!journey) {
+      // Create a new journey with initial insights
+      const initialInsights: Record<string, string[]> = {};
+      initialInsights[category] = [insight];
+      
+      return this.createPathfinderJourney({
+        userId,
+        currentStage: 'calling', // Default stage
+        stageProgress: { 'calling': 0 },
+        completedAssessments: [],
+        personalInsights: initialInsights
+      });
+    }
+    
+    // Initialize personal insights if needed
+    if (!journey.personalInsights) {
+      journey.personalInsights = {};
+    }
+    
+    // Initialize category if needed
+    if (!journey.personalInsights[category]) {
+      journey.personalInsights[category] = [];
+    }
+    
+    // Add new insight if not duplicate
+    if (!journey.personalInsights[category].includes(insight)) {
+      journey.personalInsights[category].push(insight);
+    }
+    
+    journey.lastUpdateDate = new Date();
+    this.pathfinderJourneys.set(journey.id, journey);
+    return journey;
   }
   
   // Quest methods
