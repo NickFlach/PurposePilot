@@ -1,14 +1,44 @@
 import { apiRequest } from "./queryClient";
 
+export type MentorMode = 'balanced' | 'guidance' | 'reflection' | 'action';
+
 export interface ConversationMessage {
   role: string;
   content: string;
+  imageUrl?: string;
 }
 
-export async function getAIMentorResponse(message: string): Promise<string> {
+export interface ChatOptions {
+  mentorMode?: MentorMode;
+  imageFile?: File | null;
+}
+
+export async function getAIMentorResponse(message: string, options?: ChatOptions): Promise<string> {
   try {
-    // The API expects just the new message, the server will handle retrieving history
-    const response = await apiRequest('POST', '/api/mentor/chat', { message });
+    const formData = new FormData();
+    formData.append('message', message);
+    
+    // Add mentor mode if specified
+    if (options?.mentorMode) {
+      formData.append('mentorMode', options.mentorMode);
+    }
+    
+    // Add image if provided
+    if (options?.imageFile) {
+      formData.append('image', options.imageFile);
+    }
+    
+    // Use different request approach for FormData
+    const response = await fetch('/api/mentor/chat', {
+      method: 'POST',
+      body: formData,
+      credentials: 'include',
+    });
+    
+    if (!response.ok) {
+      throw new Error(`Server responded with ${response.status}: ${response.statusText}`);
+    }
+    
     const data = await response.json();
     return data.message;
   } catch (error) {
@@ -25,6 +55,16 @@ export async function getConversationHistory(): Promise<ConversationMessage[]> {
   } catch (error) {
     console.error('Error getting conversation history:', error);
     return [];
+  }
+}
+
+export async function clearConversationHistory(): Promise<boolean> {
+  try {
+    const response = await apiRequest('DELETE', '/api/mentor/conversation');
+    return response.ok;
+  } catch (error) {
+    console.error('Error clearing conversation history:', error);
+    return false;
   }
 }
 
