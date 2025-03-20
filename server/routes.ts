@@ -83,8 +83,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
         options.imageBase64 = imageBase64;
       }
       
+      // We need to limit the number of messages to avoid context limits
+      // Keep only the last 10 messages for the API call
+      const recentMessages = messages.slice(-10);
+      
       // Get AI response with options
-      const aiResponse = await getAIMentorResponse(messages, options);
+      const aiResponse = await getAIMentorResponse(recentMessages, options);
       
       // Add AI response to history
       messages.push({ role: "assistant", content: aiResponse });

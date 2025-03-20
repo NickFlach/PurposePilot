@@ -93,19 +93,8 @@ export async function getAIMentorResponse(
           systemMessage,
           ...convertToOpenAIMessages(messages.filter(m => m !== lastUserMessage)),
           {
-            role: 'user' as const,
-            content: [
-              {
-                type: 'text',
-                text: lastUserMessage.content
-              },
-              {
-                type: 'image_url',
-                image_url: {
-                  url: `data:image/jpeg;base64,${options.imageBase64}`
-                }
-              }
-            ]
+            role: 'user',
+            content: lastUserMessage.content + "\n[Image analysis requested: Please analyze the image I've uploaded and include it in your response]"
           }
         ];
       }
