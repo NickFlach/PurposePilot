@@ -10,6 +10,7 @@ import JournalPage from "@/pages/journal-page";
 import CommunityPage from "@/pages/community-page";
 import ProfilePage from "@/pages/profile-page";
 import PathfinderPage from "@/pages/pathfinder-page";
+import AgentPage from "@/pages/agent-page";
 import { ProtectedRoute } from "./lib/protected-route";
 
 function App() {
@@ -25,6 +26,7 @@ function App() {
         <ProtectedRoute path="/community" component={CommunityPage} />
         <ProtectedRoute path="/profile" component={ProfilePage} />
         <ProtectedRoute path="/pathfinder" component={PathfinderPage} />
+        <ProtectedRoute path="/agent" component={AgentPage} />
         <Route component={NotFound} />
       </Switch>
       <Toaster />
