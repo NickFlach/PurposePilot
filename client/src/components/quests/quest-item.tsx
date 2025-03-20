@@ -1,7 +1,19 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { CheckCircle, Clock, Award } from "lucide-react";
+import { 
+  CheckCircle, 
+  Clock, 
+  Award,
+  UserRound, 
+  Brain, 
+  Lightbulb, 
+  Palette,
+  Star,
+  Timer
+} from "lucide-react";
 import { format } from "date-fns";
+import { Badge } from "@/components/ui/badge";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 interface QuestItemProps {
   quest: {
@@ -10,6 +22,7 @@ interface QuestItemProps {
     description: string;
     xpReward: number;
     questType: string;
+    isDaily?: boolean;
   };
   completed: boolean;
   completedAt?: string | null;
@@ -23,20 +36,21 @@ export default function QuestItem({
   onComplete
 }: QuestItemProps) {
   const [isHovered, setIsHovered] = useState(false);
+  const [showFullDescription, setShowFullDescription] = useState(false);
   
   // Map quest type to icon
   const getQuestTypeIcon = () => {
     switch (quest.questType.toLowerCase()) {
       case 'reflection':
-        return <Clock className="h-4 w-4" />;
+        return <Brain className="h-4 w-4" />;
       case 'action':
-        return <Award className="h-4 w-4" />;
+        return <Lightbulb className="h-4 w-4" />;
       case 'social':
-        return <Award className="h-4 w-4" />;
+        return <UserRound className="h-4 w-4" />;
       case 'creative':
-        return <Award className="h-4 w-4" />;
+        return <Palette className="h-4 w-4" />;
       case 'assessment':
-        return <Award className="h-4 w-4" />;
+        return <Star className="h-4 w-4" />;
       default:
         return <Award className="h-4 w-4" />;
     }
@@ -60,6 +74,12 @@ export default function QuestItem({
     }
   };
 
+  // Determine if the description needs truncation
+  const isLongDescription = quest.description.length > 160;
+  const displayDescription = isLongDescription && !showFullDescription 
+    ? `${quest.description.substring(0, 160)}...` 
+    : quest.description;
+
   return (
     <div 
       className={`
@@ -67,7 +87,7 @@ export default function QuestItem({
         ${completed 
           ? 'bg-gray-100 dark:bg-gray-800' 
           : isHovered 
-            ? 'bg-primary-50 dark:bg-gray-700' 
+            ? 'bg-primary-50 dark:bg-gray-700/40' 
             : 'bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700'
         }
       `}
@@ -87,36 +107,90 @@ export default function QuestItem({
             <div className="flex items-center text-xs text-gray-500 dark:text-gray-400 mt-1">
               <span className="capitalize">{quest.questType}</span>
               <span className="mx-1">•</span>
-              <span>{quest.xpReward} XP</span>
+              <TooltipProvider>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span className="flex items-center">
+                      <Award className="h-3 w-3 mr-1 inline" />
+                      {quest.xpReward} XP
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom">
+                    <p>Experience points earned upon completion</p>
+                  </TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
+              
+              {quest.isDaily && (
+                <>
+                  <span className="mx-1">•</span>
+                  <TooltipProvider>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <span className="flex items-center">
+                          <Timer className="h-3 w-3 mr-1 inline" />
+                          Daily
+                        </span>
+                      </TooltipTrigger>
+                      <TooltipContent side="bottom">
+                        <p>This is a daily challenge</p>
+                      </TooltipContent>
+                    </Tooltip>
+                  </TooltipProvider>
+                </>
+              )}
             </div>
           </div>
         </div>
         
-        {completed && (
-          <div className="bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300 py-1 px-2 rounded text-xs font-medium flex items-center">
+        {completed ? (
+          <Badge variant="success" className="flex items-center">
             <CheckCircle className="h-3 w-3 mr-1" />
             Completed
-          </div>
+          </Badge>
+        ) : (
+          <Badge variant="outline" className="bg-primary-50 text-primary-700 border-primary-200 dark:bg-primary-900/20 dark:text-primary-300 dark:border-primary-800">
+            Pending
+          </Badge>
         )}
       </div>
       
       {/* Quest Description */}
-      <p className="text-gray-600 dark:text-gray-400 mb-4">
-        {quest.description}
-      </p>
+      <div className="text-gray-600 dark:text-gray-400 mb-4">
+        <p>{displayDescription}</p>
+        
+        {isLongDescription && (
+          <button 
+            onClick={() => setShowFullDescription(!showFullDescription)}
+            className="text-primary-600 hover:text-primary-700 dark:text-primary-400 dark:hover:text-primary-300 text-sm mt-1 focus:outline-none"
+          >
+            {showFullDescription ? 'Show less' : 'Read more'}
+          </button>
+        )}
+      </div>
       
       {/* Quest Footer */}
       <div className="flex justify-between items-center">
         {completed ? (
           <div className="text-xs text-gray-500 dark:text-gray-400">
-            {completedAt && `Completed on ${format(new Date(completedAt), 'MMM d, yyyy')}`}
+            {completedAt && (
+              <div className="flex items-center">
+                <Clock className="h-3 w-3 mr-1" />
+                {`Completed on ${format(new Date(completedAt), 'MMM d, yyyy')}`}
+              </div>
+            )}
           </div>
         ) : (
           <div className="flex-1"></div>
         )}
         
         {!completed && onComplete && (
-          <Button onClick={onComplete} className="ml-auto">
+          <Button 
+            onClick={onComplete} 
+            className="ml-auto"
+            variant={isHovered ? "default" : "outline"}
+          >
+            <CheckCircle className="h-4 w-4 mr-2" />
             Mark as Completed
           </Button>
         )}
