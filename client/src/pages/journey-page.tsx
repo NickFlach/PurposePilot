@@ -4,6 +4,9 @@ import { apiRequest } from "@/lib/queryClient";
 import Sidebar from "@/components/layout/sidebar";
 import MobileNav from "@/components/layout/mobile-nav";
 import ProgressCircle from "@/components/journey/progress-circle";
+import TimelinePath, { JourneyStage } from "@/components/journey/timeline-path";
+import GrowthChart from "@/components/journey/growth-chart";
+import MilestoneCard from "@/components/journey/milestone-card";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -17,10 +20,18 @@ import {
   Lightbulb,
   Star,
   Loader2,
+  Award,
+  BookOpen,
+  MessageSquare,
+  CheckSquare,
+  BarChart,
+  BookMarked,
+  Zap,
+  Dumbbell
 } from "lucide-react";
 
 // Journey stages and descriptions
-const journeyStages = [
+const journeyStages: JourneyStage[] = [
   {
     id: "calling",
     title: "The Calling",
@@ -58,7 +69,73 @@ const journeyStages = [
   },
 ];
 
+// Journey milestones - key achievements for each stage
+const journeyMilestones = [
+  {
+    title: "Start Your Journey",
+    description: "Begin your self-discovery path",
+    stageId: "calling",
+    icon: "check",
+  },
+  {
+    title: "Complete Pathfinder Quiz",
+    description: "Discover your strengths and potential paths",
+    stageId: "calling",
+    icon: "award",
+  },
+  {
+    title: "First Journal Entry",
+    description: "Begin documenting your personal growth",
+    stageId: "calling",
+    icon: "gift",
+  },
+  {
+    title: "Strength Insight",
+    description: "Gain clarity about your natural strengths",
+    stageId: "illumination",
+    icon: "trophy",
+  },
+  {
+    title: "5 Quest Completions",
+    description: "Take consistent actions toward growth",
+    stageId: "illumination",
+    icon: "award",
+  },
+  {
+    title: "Path Exploration",
+    description: "Explore potential directions for your journey",
+    stageId: "pathway",
+    icon: "trophy",
+  },
+  {
+    title: "Mentor Consultation",
+    description: "Connect deeply with your AI mentor",
+    stageId: "pathway",
+    icon: "gift",
+  },
+  {
+    title: "Mastery Focus",
+    description: "Develop key skills in your chosen direction",
+    stageId: "momentum",
+    icon: "award",
+  },
+  {
+    title: "Community Contribution",
+    description: "Share insights with the community",
+    stageId: "momentum",
+    icon: "trophy",
+  },
+  {
+    title: "Purpose Integration",
+    description: "Live with aligned purpose and values",
+    stageId: "integration",
+    icon: "trophy",
+  },
+];
+
 export default function JourneyPage() {
+  const [activeTab, setActiveTab] = useState("overview");
+  
   // Fetch user progress data
   const { data: progressData, isLoading: isLoadingProgress } = useQuery({
     queryKey: ['/api/user/progress'],
@@ -73,6 +150,15 @@ export default function JourneyPage() {
     queryKey: ['/api/pathfinder/results'],
     queryFn: async () => {
       const res = await apiRequest('GET', '/api/pathfinder/results');
+      return res.json();
+    }
+  });
+  
+  // Fetch user achievements
+  const { data: achievementsData, isLoading: isLoadingAchievements } = useQuery({
+    queryKey: ['/api/user/achievements'],
+    queryFn: async () => {
+      const res = await apiRequest('GET', '/api/user/achievements');
       return res.json();
     }
   });
@@ -92,6 +178,69 @@ export default function JourneyPage() {
   };
 
   const currentStageIndex = getCurrentStageIndex();
+  
+  // Prepare metrics for growth chart
+  const getGrowthMetrics = () => {
+    if (!pathfinderData?.results?.strengthsData) return [];
+    
+    return [
+      {
+        name: "Self-Awareness",
+        value: pathfinderData.results.strengthsData.selfAwareness,
+        color: "#6366f1" // primary
+      },
+      {
+        name: "Direction Clarity",
+        value: pathfinderData.results.strengthsData.directionClarity,
+        color: "#ec4899" // secondary
+      },
+      {
+        name: "Emotional Intelligence",
+        value: pathfinderData.results.strengthsData.emotionalIntelligence,
+        color: "#8b5cf6" // indigo
+      }
+    ];
+  };
+  
+  // Get milestone completion status
+  const getMilestoneStatus = (milestone: any) => {
+    if (!progressData || !achievementsData) return false;
+    
+    const stageMap: Record<string, number> = {
+      "calling": 0,
+      "illumination": 1,
+      "pathway": 2,
+      "momentum": 3,
+      "integration": 4
+    };
+    
+    const currentStageValue = stageMap[progressData.journeyStage] || 0;
+    const milestoneStageValue = stageMap[milestone.stageId] || 0;
+    
+    // If milestone is from a previous stage, mark as completed
+    if (milestoneStageValue < currentStageValue) return true;
+    
+    // Check specific milestones
+    if (milestone.title === "Start Your Journey") return true;
+    if (milestone.title === "Complete Pathfinder Quiz") return !!pathfinderData?.results;
+    if (milestone.title === "First Journal Entry") {
+      // Here we would check if the user has created at least one journal entry
+      // For now, we'll use a simple heuristic based on the user's level
+      return progressData.level >= 2;
+    }
+    if (milestone.title === "5 Quest Completions") {
+      return (progressData.questStats?.completed || 0) >= 5;
+    }
+    
+    // For other milestones, check if achievement exists
+    const matchingAchievement = achievementsData?.userAchievements?.find(
+      (ua: any) => ua.achievement.title.includes(milestone.title)
+    );
+    
+    return !!matchingAchievement;
+  };
+  
+  const isLoading = isLoadingProgress || isLoadingPathfinder || isLoadingAchievements;
 
   return (
     <div className="flex h-screen overflow-hidden bg-gray-50 dark:bg-gray-900">
@@ -101,230 +250,316 @@ export default function JourneyPage() {
         <MobileNav />
         
         <div className="p-6 lg:p-8">
-          <div className="mb-8">
-            <h2 className="text-3xl font-serif font-semibold mb-2">
-              Your Journey
-            </h2>
-            <p className="text-gray-600 dark:text-gray-400">
-              Track your progress and growth through the stages of self-discovery
-            </p>
+          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-8">
+            <div>
+              <h2 className="text-3xl font-serif font-semibold mb-2">
+                Your Journey
+              </h2>
+              <p className="text-gray-600 dark:text-gray-400">
+                Track your progress and growth through the stages of self-discovery
+              </p>
+            </div>
+            
+            {progressData && (
+              <div className="flex items-center bg-white dark:bg-gray-800 rounded-lg p-3 shadow-sm">
+                <div className="mr-3">
+                  <p className="text-xs text-gray-500 dark:text-gray-400">Current Level</p>
+                  <p className="text-2xl font-bold">
+                    {progressData.level}
+                  </p>
+                </div>
+                <div className="ml-3 border-l border-gray-200 dark:border-gray-700 pl-3">
+                  <p className="text-xs text-gray-500 dark:text-gray-400">XP</p>
+                  <div className="flex items-center">
+                    <p className="font-medium">{progressData.xp}</p>
+                    <div className="ml-2 w-16 bg-gray-200 rounded-full h-1.5 dark:bg-gray-700">
+                      <div 
+                        className="bg-gradient-to-r from-primary-500 to-secondary-500 h-1.5 rounded-full"
+                        style={{ width: `${(progressData.xp % 100)}%` }}
+                      ></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
           
-          {isLoadingProgress || isLoadingPathfinder ? (
+          {isLoading ? (
             <div className="flex justify-center my-12">
               <Loader2 className="h-8 w-8 animate-spin text-primary" />
             </div>
           ) : (
             <>
-              {/* Journey Map */}
-              <div className="mb-8">
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Your Journey Map</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="relative mb-12">
-                      {/* Journey path */}
-                      <div className="absolute top-9 left-6 right-6 h-1 bg-gray-200 dark:bg-gray-700"></div>
-                      <div 
-                        className="absolute top-9 left-6 h-1 bg-gradient-to-r from-primary-500 to-secondary-500"
-                        style={{ width: `${(currentStageIndex / (journeyStages.length - 1)) * 100}%` }}
-                      ></div>
-                      
-                      {/* Journey stages */}
-                      <div className="flex justify-between relative">
-                        {journeyStages.map((stage, index) => {
-                          const isActive = index <= currentStageIndex;
-                          const isCurrent = index === currentStageIndex;
-                          
-                          return (
-                            <div key={stage.id} className="flex flex-col items-center">
-                              <div 
-                                className={`
-                                  w-8 h-8 rounded-full flex items-center justify-center z-10
-                                  transition-all duration-300
-                                  ${isActive 
-                                    ? 'bg-gradient-to-br from-primary-500 to-secondary-500 text-white'
-                                    : 'bg-gray-200 text-gray-500 dark:bg-gray-700 dark:text-gray-400'
-                                  }
-                                  ${isCurrent ? 'ring-4 ring-primary-100 dark:ring-primary-900' : ''}
-                                `}
-                              >
-                                {isActive ? (
-                                  <Star className="h-4 w-4" />
-                                ) : (
-                                  <span>{index + 1}</span>
-                                )}
-                              </div>
-                              <div className={`mt-3 text-center max-w-[120px] transition-colors ${isCurrent ? 'font-medium text-primary-600 dark:text-primary-400' : 'text-gray-600 dark:text-gray-400'}`}>
-                                <p className="text-sm">{stage.title}</p>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                    
-                    {/* Current stage details */}
-                    <div className="mt-8">
-                      <div className="flex items-center mb-4">
-                        <div className={`w-12 h-12 rounded-full flex items-center justify-center ${journeyStages[currentStageIndex].color}`}>
-                          {journeyStages[currentStageIndex].icon}
-                        </div>
-                        <div className="ml-4">
-                          <h3 className="text-xl font-medium">{journeyStages[currentStageIndex].title}</h3>
-                          <p className="text-gray-600 dark:text-gray-400">{journeyStages[currentStageIndex].description}</p>
-                        </div>
-                      </div>
-                      
-                      <p className="text-gray-700 dark:text-gray-300 mb-6">
-                        {currentStageIndex === 0 ? (
-                          <>You're at the beginning of your journey. Take the Pathfinder Quiz to discover your strengths and potential paths.</>
-                        ) : currentStageIndex === 1 ? (
-                          <>You've begun to understand your strengths and are gaining clarity about your direction. Continue exploring your potential paths.</>
-                        ) : currentStageIndex === 2 ? (
-                          <>You're actively exploring and experimenting with different paths. Keep taking action and learning from your experiences.</>
-                        ) : currentStageIndex === 3 ? (
-                          <>You're building momentum and mastery in your chosen areas. Focus on consistent growth and developing your skills.</>
-                        ) : (
-                          <>You're living with purpose and have integrated your strengths and values. Consider mentoring others on their journey.</>
-                        )}
-                      </p>
-                      
-                      {currentStageIndex === 0 && !pathfinderData?.results && (
-                        <Link href="/pathfinder">
-                          <Button>
-                            Take the Pathfinder Quiz
-                            <ChevronRight className="ml-2 h-4 w-4" />
-                          </Button>
-                        </Link>
-                      )}
-                    </div>
-                  </CardContent>
-                </Card>
-              </div>
-              
-              {/* Strengths and Progress */}
-              {pathfinderData?.results && (
-                <div className="mb-8">
+              <Tabs defaultValue="overview" value={activeTab} onValueChange={setActiveTab} className="mb-8">
+                <TabsList className="grid w-full grid-cols-3 md:w-auto">
+                  <TabsTrigger value="overview" className="gap-2">
+                    <Map className="h-4 w-4" />
+                    <span className="hidden sm:inline">Journey Map</span>
+                    <span className="sm:hidden">Map</span>
+                  </TabsTrigger>
+                  <TabsTrigger value="growth" className="gap-2">
+                    <BarChart className="h-4 w-4" />
+                    <span className="hidden sm:inline">Growth Chart</span>
+                    <span className="sm:hidden">Growth</span>
+                  </TabsTrigger>
+                  <TabsTrigger value="milestones" className="gap-2">
+                    <Award className="h-4 w-4" />
+                    <span className="hidden sm:inline">Milestones</span>
+                    <span className="sm:hidden">Milestones</span>
+                  </TabsTrigger>
+                </TabsList>
+                
+                <TabsContent value="overview" className="mt-6">
                   <Card>
                     <CardHeader>
-                      <CardTitle>Your Strengths & Progress</CardTitle>
+                      <CardTitle>Your Journey Map</CardTitle>
                     </CardHeader>
                     <CardContent>
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                        <div className="md:col-span-2">
-                          <h3 className="text-lg font-medium mb-4">Development Areas</h3>
-                          <div className="space-y-6">
-                            <div>
-                              <div className="flex justify-between mb-1">
-                                <span className="text-sm font-medium">Self-Awareness</span>
-                                <span className="text-sm font-medium">
-                                  {pathfinderData.results.strengthsData.selfAwareness}%
-                                </span>
+                      <TimelinePath 
+                        stages={journeyStages} 
+                        currentStageIndex={currentStageIndex} 
+                        showTakePathfinderButton={currentStageIndex === 0 && !pathfinderData?.results}
+                      />
+                    </CardContent>
+                  </Card>
+                  
+                  {/* Strengths and Progress */}
+                  {pathfinderData?.results && (
+                    <div className="mt-8">
+                      <Card>
+                        <CardHeader>
+                          <CardTitle>Your Strengths & Progress</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                            <div className="md:col-span-2">
+                              <h3 className="text-lg font-medium mb-4">Development Areas</h3>
+                              <div className="space-y-6">
+                                <div>
+                                  <div className="flex justify-between mb-1">
+                                    <span className="text-sm font-medium">Self-Awareness</span>
+                                    <span className="text-sm font-medium">
+                                      {pathfinderData.results.strengthsData.selfAwareness}%
+                                    </span>
+                                  </div>
+                                  <div className="h-2 rounded-full bg-gray-200 dark:bg-gray-700 overflow-hidden">
+                                    <div 
+                                      className="h-2 rounded-full bg-primary-500 transition-all duration-1000 ease-out" 
+                                      style={{ width: `${pathfinderData.results.strengthsData.selfAwareness}%` }}
+                                    ></div>
+                                  </div>
+                                </div>
+                                
+                                <div>
+                                  <div className="flex justify-between mb-1">
+                                    <span className="text-sm font-medium">Direction Clarity</span>
+                                    <span className="text-sm font-medium">
+                                      {pathfinderData.results.strengthsData.directionClarity}%
+                                    </span>
+                                  </div>
+                                  <div className="h-2 rounded-full bg-gray-200 dark:bg-gray-700 overflow-hidden">
+                                    <div 
+                                      className="h-2 rounded-full bg-secondary-500 transition-all duration-1000 ease-out" 
+                                      style={{ width: `${pathfinderData.results.strengthsData.directionClarity}%` }}
+                                    ></div>
+                                  </div>
+                                </div>
+                                
+                                <div>
+                                  <div className="flex justify-between mb-1">
+                                    <span className="text-sm font-medium">Emotional Intelligence</span>
+                                    <span className="text-sm font-medium">
+                                      {pathfinderData.results.strengthsData.emotionalIntelligence}%
+                                    </span>
+                                  </div>
+                                  <div className="h-2 rounded-full bg-gray-200 dark:bg-gray-700 overflow-hidden">
+                                    <div 
+                                      className="h-2 rounded-full bg-indigo-500 transition-all duration-1000 ease-out" 
+                                      style={{ width: `${pathfinderData.results.strengthsData.emotionalIntelligence}%` }}
+                                    ></div>
+                                  </div>
+                                </div>
                               </div>
-                              <div className="h-2 rounded-full bg-gray-200 dark:bg-gray-700">
-                                <div 
-                                  className="h-2 rounded-full bg-primary-500" 
-                                  style={{ width: `${pathfinderData.results.strengthsData.selfAwareness}%` }}
-                                ></div>
-                              </div>
+                              
+                              {progressData?.questStats && (
+                                <div className="mt-8">
+                                  <h3 className="text-lg font-medium mb-4">Activity Stats</h3>
+                                  <div className="grid grid-cols-2 gap-4">
+                                    <div className="bg-gray-100 dark:bg-gray-800 rounded-lg p-4">
+                                      <p className="text-sm text-gray-600 dark:text-gray-400">Quests Completed</p>
+                                      <p className="text-2xl font-semibold">
+                                        {progressData.questStats.completed} <span className="text-sm text-gray-500">/ {progressData.questStats.total}</span>
+                                      </p>
+                                    </div>
+                                    <div className="bg-gray-100 dark:bg-gray-800 rounded-lg p-4">
+                                      <p className="text-sm text-gray-600 dark:text-gray-400">Achievements Unlocked</p>
+                                      <p className="text-2xl font-semibold">
+                                        {progressData.achievementStats.unlocked} <span className="text-sm text-gray-500">/ {progressData.achievementStats.total}</span>
+                                      </p>
+                                    </div>
+                                  </div>
+                                </div>
+                              )}
                             </div>
                             
-                            <div>
-                              <div className="flex justify-between mb-1">
-                                <span className="text-sm font-medium">Direction Clarity</span>
-                                <span className="text-sm font-medium">
-                                  {pathfinderData.results.strengthsData.directionClarity}%
-                                </span>
-                              </div>
-                              <div className="h-2 rounded-full bg-gray-200 dark:bg-gray-700">
-                                <div 
-                                  className="h-2 rounded-full bg-secondary-500" 
-                                  style={{ width: `${pathfinderData.results.strengthsData.directionClarity}%` }}
-                                ></div>
-                              </div>
-                            </div>
-                            
-                            <div>
-                              <div className="flex justify-between mb-1">
-                                <span className="text-sm font-medium">Emotional Intelligence</span>
-                                <span className="text-sm font-medium">
-                                  {pathfinderData.results.strengthsData.emotionalIntelligence}%
-                                </span>
-                              </div>
-                              <div className="h-2 rounded-full bg-gray-200 dark:bg-gray-700">
-                                <div 
-                                  className="h-2 rounded-full bg-indigo-500" 
-                                  style={{ width: `${pathfinderData.results.strengthsData.emotionalIntelligence}%` }}
-                                ></div>
+                            <div className="flex flex-col items-center justify-center">
+                              <h3 className="text-lg font-medium mb-4">Overall Progress</h3>
+                              <ProgressCircle 
+                                percentage={pathfinderData.results.strengthsData.overallProgress} 
+                                size={180} 
+                                strokeWidth={15}
+                              />
+                              <div className="mt-6">
+                                <h4 className="text-center font-medium mb-2">Level {progressData?.level}</h4>
+                                <div className="w-full bg-gray-200 rounded-full h-2.5 dark:bg-gray-700">
+                                  <div 
+                                    className="bg-gradient-to-r from-primary-500 to-secondary-500 h-2.5 rounded-full"
+                                    style={{ width: `${(progressData?.xp % 100)}%` }}
+                                  ></div>
+                                </div>
+                                <p className="text-xs text-center mt-2 text-gray-600 dark:text-gray-400">
+                                  {progressData?.xp % 100}/100 XP to next level
+                                </p>
                               </div>
                             </div>
                           </div>
                           
-                          {progressData?.questStats && (
-                            <div className="mt-8">
-                              <h3 className="text-lg font-medium mb-4">Activity Stats</h3>
-                              <div className="grid grid-cols-2 gap-4">
-                                <div className="bg-gray-100 dark:bg-gray-800 rounded-lg p-4">
-                                  <p className="text-sm text-gray-600 dark:text-gray-400">Quests Completed</p>
-                                  <p className="text-2xl font-semibold">
-                                    {progressData.questStats.completed} <span className="text-sm text-gray-500">/ {progressData.questStats.total}</span>
-                                  </p>
-                                </div>
-                                <div className="bg-gray-100 dark:bg-gray-800 rounded-lg p-4">
-                                  <p className="text-sm text-gray-600 dark:text-gray-400">Achievements Unlocked</p>
-                                  <p className="text-2xl font-semibold">
-                                    {progressData.achievementStats.unlocked} <span className="text-sm text-gray-500">/ {progressData.achievementStats.total}</span>
-                                  </p>
-                                </div>
+                          {/* Suggested Paths */}
+                          {pathfinderData.results.suggestedPaths && pathfinderData.results.suggestedPaths.length > 0 && (
+                            <div className="mt-8 pt-6 border-t border-gray-200 dark:border-gray-700">
+                              <h3 className="text-lg font-medium mb-4">Suggested Paths</h3>
+                              <div className="flex flex-wrap gap-2">
+                                {pathfinderData.results.suggestedPaths.map((path: string, index: number) => (
+                                  <div 
+                                    key={index}
+                                    className="py-2 px-4 rounded-full bg-primary-100 text-primary-800 dark:bg-primary-900/30 dark:text-primary-300"
+                                  >
+                                    {path}
+                                  </div>
+                                ))}
                               </div>
                             </div>
                           )}
-                        </div>
-                        
-                        <div className="flex flex-col items-center justify-center">
-                          <h3 className="text-lg font-medium mb-4">Overall Progress</h3>
-                          <ProgressCircle 
-                            percentage={pathfinderData.results.strengthsData.overallProgress} 
-                            size={180} 
-                            strokeWidth={15}
-                          />
-                          <div className="mt-6">
-                            <h4 className="text-center font-medium mb-2">Level {progressData?.level}</h4>
-                            <div className="w-full bg-gray-200 rounded-full h-2.5 dark:bg-gray-700">
+                        </CardContent>
+                      </Card>
+                    </div>
+                  )}
+                </TabsContent>
+                
+                <TabsContent value="growth" className="mt-6">
+                  <div className="grid grid-cols-1 gap-6">
+                    <GrowthChart 
+                      metrics={getGrowthMetrics()}
+                      title="Growth Over Time"
+                      subtitle="Your development across key areas"
+                      height={350}
+                    />
+                    
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                      <Card>
+                        <CardHeader className="pb-2">
+                          <div className="flex items-start justify-between">
+                            <CardTitle className="text-lg">XP Growth</CardTitle>
+                            <div className="p-2 rounded-full bg-primary-100 dark:bg-primary-900/20">
+                              <Zap className="h-5 w-5 text-primary-500" />
+                            </div>
+                          </div>
+                        </CardHeader>
+                        <CardContent>
+                          <div className="mt-2 space-y-2">
+                            <p className="text-4xl font-bold">{progressData?.xp || 0}</p>
+                            <p className="text-sm text-gray-500 dark:text-gray-400">
+                              Total experience points earned
+                            </p>
+                            <div className="w-full bg-gray-200 rounded-full h-2.5 dark:bg-gray-700 mt-4">
                               <div 
                                 className="bg-gradient-to-r from-primary-500 to-secondary-500 h-2.5 rounded-full"
                                 style={{ width: `${(progressData?.xp % 100)}%` }}
                               ></div>
                             </div>
-                            <p className="text-xs text-center mt-2 text-gray-600 dark:text-gray-400">
+                            <p className="text-xs text-right mt-1 text-gray-600 dark:text-gray-400">
                               {progressData?.xp % 100}/100 XP to next level
                             </p>
                           </div>
-                        </div>
-                      </div>
+                        </CardContent>
+                      </Card>
                       
-                      {/* Suggested Paths */}
-                      {pathfinderData.results.suggestedPaths && pathfinderData.results.suggestedPaths.length > 0 && (
-                        <div className="mt-8 pt-6 border-t border-gray-200 dark:border-gray-700">
-                          <h3 className="text-lg font-medium mb-4">Suggested Paths</h3>
-                          <div className="flex flex-wrap gap-2">
-                            {pathfinderData.results.suggestedPaths.map((path: string, index: number) => (
-                              <div 
-                                key={index}
-                                className="py-2 px-4 rounded-full bg-primary-100 text-primary-800 dark:bg-primary-900/30 dark:text-primary-300"
-                              >
-                                {path}
-                              </div>
-                            ))}
+                      <Card>
+                        <CardHeader className="pb-2">
+                          <div className="flex items-start justify-between">
+                            <CardTitle className="text-lg">Quest Activity</CardTitle>
+                            <div className="p-2 rounded-full bg-green-100 dark:bg-green-900/20">
+                              <CheckSquare className="h-5 w-5 text-green-500" />
+                            </div>
                           </div>
-                        </div>
-                      )}
+                        </CardHeader>
+                        <CardContent>
+                          <div className="mt-2 space-y-2">
+                            <p className="text-4xl font-bold">{progressData?.questStats?.completed || 0}</p>
+                            <p className="text-sm text-gray-500 dark:text-gray-400">
+                              Quests completed out of {progressData?.questStats?.total || 0}
+                            </p>
+                            <div className="w-full bg-gray-200 rounded-full h-2.5 dark:bg-gray-700 mt-4">
+                              <div 
+                                className="bg-gradient-to-r from-green-500 to-emerald-500 h-2.5 rounded-full"
+                                style={{ width: `${progressData?.questStats ? (progressData.questStats.completed / progressData.questStats.total) * 100 : 0}%` }}
+                              ></div>
+                            </div>
+                          </div>
+                        </CardContent>
+                      </Card>
+                      
+                      <Card>
+                        <CardHeader className="pb-2">
+                          <div className="flex items-start justify-between">
+                            <CardTitle className="text-lg">Achievements</CardTitle>
+                            <div className="p-2 rounded-full bg-amber-100 dark:bg-amber-900/20">
+                              <Award className="h-5 w-5 text-amber-500" />
+                            </div>
+                          </div>
+                        </CardHeader>
+                        <CardContent>
+                          <div className="mt-2 space-y-2">
+                            <p className="text-4xl font-bold">{progressData?.achievementStats?.unlocked || 0}</p>
+                            <p className="text-sm text-gray-500 dark:text-gray-400">
+                              Achievements unlocked out of {progressData?.achievementStats?.total || 0}
+                            </p>
+                            <div className="w-full bg-gray-200 rounded-full h-2.5 dark:bg-gray-700 mt-4">
+                              <div 
+                                className="bg-gradient-to-r from-amber-500 to-orange-500 h-2.5 rounded-full"
+                                style={{ width: `${progressData?.achievementStats ? (progressData.achievementStats.unlocked / progressData.achievementStats.total) * 100 : 0}%` }}
+                              ></div>
+                            </div>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    </div>
+                  </div>
+                </TabsContent>
+                
+                <TabsContent value="milestones" className="mt-6">
+                  <Card>
+                    <CardHeader>
+                      <CardTitle>Journey Milestones</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        {journeyMilestones.map((milestone, index) => (
+                          <MilestoneCard
+                            key={index}
+                            title={milestone.title}
+                            description={milestone.description}
+                            stageId={milestone.stageId}
+                            icon={milestone.icon as any}
+                            unlocked={getMilestoneStatus(milestone)}
+                            index={index}
+                          />
+                        ))}
+                      </div>
                     </CardContent>
                   </Card>
-                </div>
-              )}
+                </TabsContent>
+              </Tabs>
               
               {/* Next Steps */}
               {currentStageIndex < 4 && (

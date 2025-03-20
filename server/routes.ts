@@ -335,6 +335,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
   
+  app.get("/api/user/achievements", checkAuth, async (req, res) => {
+    try {
+      const userId = req.user!.id;
+      const userAchievements = await storage.getUserAchievements(userId);
+      
+      res.json({ userAchievements });
+    } catch (error) {
+      console.error(error);
+      res.status(500).json({ message: "Error retrieving user achievements" });
+    }
+  });
+  
   // User progress routes
   app.get("/api/user/progress", checkAuth, async (req, res) => {
     try {
