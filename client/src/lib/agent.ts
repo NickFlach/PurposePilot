@@ -55,8 +55,17 @@ export interface AgentResponse {
 // Main function to send message to agent
 export async function sendAgentMessage(message: string): Promise<AgentResponse> {
   try {
-    const response = await apiRequest('POST', '/api/agent', { message });
-    return await response.json();
+    const response = await apiRequest('POST', '/api/agent/chat', { message });
+    
+    // Parse the response
+    const data = await response.json();
+    
+    // Return in the expected format with defaults if properties are missing
+    return {
+      response: data.message || data.response || "No response received",
+      actions: data.actions || [],
+      insights: data.insights || []
+    };
   } catch (error) {
     console.error('Error sending message to agent:', error);
     throw error;
@@ -88,8 +97,19 @@ export async function fetchResources(): Promise<ResourceAction[]> {
 // Function to fetch reflection prompts from the API
 export async function fetchReflectionPrompts(): Promise<ReflectionPromptAction[]> {
   try {
-    const response = await apiRequest('GET', '/api/agent/reflection-prompts');
-    return await response.json();
+    const response = await apiRequest('GET', '/api/agent/reflections');
+    
+    // Parse the response data, handling possible format differences
+    const data = await response.json();
+    
+    // Check if the response is already in the expected format or needs conversion
+    if (Array.isArray(data)) {
+      return data;
+    } else if (data.reflections && Array.isArray(data.reflections)) {
+      return data.reflections;
+    } else {
+      return [];
+    }
   } catch (error) {
     console.error('Error fetching reflection prompts:', error);
     return [];
@@ -121,7 +141,7 @@ export async function fetchInsights(): Promise<string[]> {
 // Function to mark a goal as complete
 export async function completeGoal(category: string, goal: string): Promise<boolean> {
   try {
-    const response = await apiRequest('POST', '/api/agent/complete-goal', { category, goal });
+    const response = await apiRequest('POST', '/api/agent/goals/complete', { category, goal });
     const result = await response.json();
     return result.success;
   } catch (error) {
@@ -133,7 +153,7 @@ export async function completeGoal(category: string, goal: string): Promise<bool
 // Function to mark a resource as complete
 export async function completeResource(category: string, focus: string): Promise<boolean> {
   try {
-    const response = await apiRequest('POST', '/api/agent/complete-resource', { category, focus });
+    const response = await apiRequest('POST', '/api/agent/resources/complete', { category, focus });
     const result = await response.json();
     return result.success;
   } catch (error) {
@@ -145,7 +165,10 @@ export async function completeResource(category: string, focus: string): Promise
 // Function to mark an exercise as complete
 export async function completeExercise(type: string, instructions: string): Promise<boolean> {
   try {
-    const response = await apiRequest('POST', '/api/agent/complete-exercise', { type, instructions });
+    const response = await apiRequest('POST', '/api/agent/exercises/complete', { 
+      exerciseType: type, 
+      instructions 
+    });
     const result = await response.json();
     return result.success;
   } catch (error) {
