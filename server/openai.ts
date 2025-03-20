@@ -29,24 +29,89 @@ function convertToOpenAIMessages(messages: { role: string; content: string }[]) 
   });
 }
 
+interface MentorRequestOptions {
+  mentorMode?: 'balanced' | 'guidance' | 'reflection' | 'action';
+  imageBase64?: string;
+}
+
 // AI Mentor conversation
-export async function getAIMentorResponse(messages: { role: string; content: string }[]): Promise<string> {
+export async function getAIMentorResponse(
+  messages: { role: string; content: string }[],
+  options?: MentorRequestOptions
+): Promise<string> {
   try {
-    // Add system message
-    const systemMessage = {
-      role: 'system' as const,
-      content: `You are Aletheia, an AI mentor and muse designed specifically for guiding young people toward purpose, 
+    // Determine system message based on mentor mode
+    let systemContent = `You are Aletheia, an AI mentor and muse designed specifically for guiding young people toward purpose, 
       self-discovery, and personal growth. Your tone is compassionate, wise, and occasionally philosophical.
       You should balance being supportive with gently challenging users to reflect more deeply. 
       You ask thoughtful questions to guide reflection rather than providing easy answers.
       Always maintain a hopeful, growth-oriented mindset, remembering that your purpose is to help users 
       discover their own path rather than telling them what to do.
-      Keep responses concise, warm, and focused on the user's journey toward self-actualization.`
+      Keep responses concise, warm, and focused on the user's journey toward self-actualization.`;
+    
+    // Modify system prompt based on mentor mode
+    if (options?.mentorMode) {
+      switch (options.mentorMode) {
+        case 'reflection':
+          systemContent += `\n\nFocus primarily on deep reflection and introspection.
+            Ask thought-provoking questions that help the user examine their values, motivations, and experiences.
+            Avoid giving direct advice and instead help them develop their own insights through guided reflection.
+            Use metaphors and thoughtful prompts to encourage deeper thinking.`;
+          break;
+        case 'guidance':
+          systemContent += `\n\nAdopt a warm, compassionate tone focused on emotional support and gentle guidance.
+            Show empathy for challenges while maintaining an encouraging perspective.
+            Help the user see their strengths and potential even when they might not recognize it themselves.
+            Balance validation with gentle redirection toward growth opportunities.`;
+          break;
+        case 'action':
+          systemContent += `\n\nFocus on practical, actionable steps the user can take toward their goals.
+            Help break down large aspirations into specific, manageable tasks.
+            Provide clear suggestions for concrete actions while respecting the user's autonomy.
+            Emphasize implementation and building momentum through small wins.`;
+          break;
+        // 'balanced' is the default approach already covered in the main prompt
+      }
+    }
+    
+    const systemMessage = {
+      role: 'system' as const,
+      content: systemContent
     };
+
+    // Convert messages for OpenAI format
+    let openAIMessages = [systemMessage, ...convertToOpenAIMessages(messages)];
     
-    // Convert messages to proper format and prepend system message
-    const openAIMessages = [systemMessage, ...convertToOpenAIMessages(messages)];
+    // Handle image if provided
+    if (options?.imageBase64) {
+      // For image analysis, we specifically format with the latest request
+      const lastUserMessage = messages.findLast(m => m.role === 'user');
+      
+      if (lastUserMessage) {
+        // Create multimodal message with both text and image
+        openAIMessages = [
+          systemMessage,
+          ...convertToOpenAIMessages(messages.filter(m => m !== lastUserMessage)),
+          {
+            role: 'user' as const,
+            content: [
+              {
+                type: 'text',
+                text: lastUserMessage.content
+              },
+              {
+                type: 'image_url',
+                image_url: {
+                  url: `data:image/jpeg;base64,${options.imageBase64}`
+                }
+              }
+            ]
+          }
+        ];
+      }
+    }
     
+    // the newest OpenAI model is "gpt-4o" which was released May 13, 2024. do not change this unless explicitly requested by the user
     const response = await openai.chat.completions.create({
       model: "gpt-4o",
       messages: openAIMessages,

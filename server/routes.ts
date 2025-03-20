@@ -1,8 +1,11 @@
-import type { Express } from "express";
+import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "http";
 import { z } from "zod";
 import { storage } from "./storage";
 import { setupAuth } from "./auth";
+import multer from 'multer';
+import { promises as fs } from 'fs';
+import path from 'path';
 import { 
   getAIMentorResponse, 
   generateJournalPrompts, 
@@ -29,11 +32,31 @@ export async function registerRoutes(app: Express): Promise<Server> {
     next();
   };
 
+  // Define MentorMode type
+  type MentorMode = 'balanced' | 'guidance' | 'reflection' | 'action';
+  
   // AI Mentor routes
-  app.post("/api/mentor/chat", checkAuth, async (req, res) => {
+  // Configure multer for memory storage (for processing files in-memory)
+  const upload = multer({
+    storage: multer.memoryStorage(),
+    limits: {
+      fileSize: 5 * 1024 * 1024, // 5MB limit
+    },
+    fileFilter: (req, file, cb) => {
+      // Accept only images
+      if (file.mimetype.startsWith('image/')) {
+        cb(null, true);
+      } else {
+        cb(new Error('Only image files are allowed'));
+      }
+    }
+  });
+  
+  app.post("/api/mentor/chat", checkAuth, upload.single('image'), async (req, res) => {
     try {
       const userId = req.user!.id;
-      const { message } = req.body;
+      const message = req.body.message;
+      const mentorMode = req.body.mentorMode as MentorMode | undefined;
       
       if (!message) {
         return res.status(400).json({ message: "Message is required" });
@@ -46,8 +69,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Add user message to history
       messages.push({ role: "user", content: message });
       
-      // Get AI response
-      const aiResponse = await getAIMentorResponse(messages);
+      // Setup options for AI response
+      const options: any = {};
+      
+      // Add mentor mode if specified
+      if (mentorMode) {
+        options.mentorMode = mentorMode;
+      }
+      
+      // Handle image if uploaded
+      if (req.file) {
+        const imageBase64 = req.file.buffer.toString('base64');
+        options.imageBase64 = imageBase64;
+      }
+      
+      // Get AI response with options
+      const aiResponse = await getAIMentorResponse(messages, options);
       
       // Add AI response to history
       messages.push({ role: "assistant", content: aiResponse });
@@ -74,6 +111,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error(error);
       res.status(500).json({ message: "Error retrieving conversation" });
+    }
+  });
+  
+  app.delete("/api/mentor/conversation", checkAuth, async (req, res) => {
+    try {
+      const userId = req.user!.id;
+      
+      // Create a new empty conversation to replace the existing one
+      await storage.createOrUpdateAiConversation({
+        userId,
+        messages: []
+      });
+      
+      res.status(200).json({ success: true });
+    } catch (error) {
+      console.error(error);
+      res.status(500).json({ message: "Error clearing conversation" });
     }
   });
   
