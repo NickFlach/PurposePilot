@@ -22,6 +22,7 @@ import {
   Sun,
   Settings,
   LogOut,
+  Bot,
 } from "lucide-react";
 
 export default function MobileNav() {
@@ -53,6 +54,7 @@ export default function MobileNav() {
     { path: "/", label: "Dashboard", icon: <Compass className="w-5 h-5" /> },
     { path: "/journey", label: "Your Journey", icon: <Map className="w-5 h-5" /> },
     { path: "/mentor", label: "AI Mentor", icon: <MessageSquare className="w-5 h-5" /> },
+    { path: "/agent", label: "Aletheia Agent", icon: <Bot className="w-5 h-5" /> },
     { path: "/quests", label: "Daily Quests", icon: <CheckSquare className="w-5 h-5" /> },
     { path: "/community", label: "Community", icon: <Users className="w-5 h-5" /> },
     { path: "/journal", label: "Journal", icon: <BookOpen className="w-5 h-5" /> },

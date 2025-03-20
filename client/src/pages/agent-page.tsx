@@ -5,8 +5,19 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import Sidebar from "@/components/layout/sidebar";
 import AgentChat from "@/components/agent/agent-chat";
 import { Loader2, Brain, Target, BookOpen, Lightbulb } from "lucide-react";
-import { fetchGoals, fetchResources, fetchReflectionPrompts, fetchExercises, fetchInsights } from "@/lib/agent";
+import { 
+  fetchGoals, 
+  fetchResources, 
+  fetchReflectionPrompts, 
+  fetchExercises, 
+  fetchInsights,
+  completeGoal,
+  completeResource,
+  completeExercise
+} from "@/lib/agent";
 import { useQuery } from "@tanstack/react-query";
+import { queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 
 export default function AgentPage() {
   const { user } = useAuth();
@@ -50,6 +61,8 @@ export default function AgentPage() {
     queryKey: ['/api/agent/insights'],
     queryFn: fetchInsights
   });
+  
+  const { toast } = useToast();
 
   return (
     <div className="flex h-screen bg-background">
@@ -108,6 +121,25 @@ export default function AgentPage() {
                                 variant={goal.completed ? "outline" : "default"} 
                                 size="sm"
                                 disabled={goal.completed}
+                                onClick={() => {
+                                  if (!goal.completed) {
+                                    completeGoal(goal.category, goal.goal)
+                                      .then(() => {
+                                        queryClient.invalidateQueries({ queryKey: ['/api/agent/goals'] });
+                                        toast({
+                                          title: "Goal completed",
+                                          description: "Congratulations on completing your goal!",
+                                        });
+                                      })
+                                      .catch(error => {
+                                        toast({
+                                          title: "Error",
+                                          description: "Failed to mark goal as complete.",
+                                          variant: "destructive",
+                                        });
+                                      });
+                                  }
+                                }}
                               >
                                 {goal.completed ? "Completed" : "Mark Complete"}
                               </Button>
@@ -155,6 +187,25 @@ export default function AgentPage() {
                                 variant={resource.completed ? "outline" : "default"} 
                                 size="sm"
                                 disabled={resource.completed}
+                                onClick={() => {
+                                  if (!resource.completed) {
+                                    completeResource(resource.category, resource.focus)
+                                      .then(() => {
+                                        queryClient.invalidateQueries({ queryKey: ['/api/agent/resources'] });
+                                        toast({
+                                          title: "Resource completed",
+                                          description: "Great job completing this resource!",
+                                        });
+                                      })
+                                      .catch(error => {
+                                        toast({
+                                          title: "Error",
+                                          description: "Failed to mark resource as complete.",
+                                          variant: "destructive",
+                                        });
+                                      });
+                                  }
+                                }}
                               >
                                 {resource.completed ? "Completed" : "Mark Complete"}
                               </Button>
@@ -241,6 +292,25 @@ export default function AgentPage() {
                                 variant={exercise.completed ? "outline" : "default"} 
                                 size="sm"
                                 disabled={exercise.completed}
+                                onClick={() => {
+                                  if (!exercise.completed) {
+                                    completeExercise(exercise.type, exercise.instructions)
+                                      .then(() => {
+                                        queryClient.invalidateQueries({ queryKey: ['/api/agent/exercises'] });
+                                        toast({
+                                          title: "Exercise completed",
+                                          description: "Great progress on your personal growth journey!",
+                                        });
+                                      })
+                                      .catch(error => {
+                                        toast({
+                                          title: "Error",
+                                          description: "Failed to mark exercise as complete.",
+                                          variant: "destructive",
+                                        });
+                                      });
+                                  }
+                                }}
                               >
                                 {exercise.completed ? "Completed" : "Mark Complete"}
                               </Button>
