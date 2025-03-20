@@ -6,6 +6,7 @@ import { setupAuth } from "./auth";
 import multer from 'multer';
 import { promises as fs } from 'fs';
 import path from 'path';
+import Stripe from 'stripe';
 import { 
   getAIMentorResponse, 
   generateJournalPrompts, 
@@ -925,6 +926,197 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error(error);
       res.status(500).json({ message: "Error liking post" });
+    }
+  });
+
+  // Initialize Stripe
+  if (!process.env.STRIPE_SECRET_KEY) {
+    console.error("Missing STRIPE_SECRET_KEY environment variable");
+  }
+  const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
+    apiVersion: "2023-10-16",
+  });
+
+  // Subscription Plan routes
+  app.get("/api/subscription/plans", async (req, res) => {
+    try {
+      const plans = await storage.getSubscriptionPlans();
+      res.json({ plans });
+    } catch (error) {
+      console.error(error);
+      res.status(500).json({ message: "Error retrieving subscription plans" });
+    }
+  });
+
+  app.get("/api/subscription/current", checkAuth, async (req, res) => {
+    try {
+      const userId = req.user!.id;
+      const subscription = await storage.getUserSubscriptionByUserId(userId);
+      
+      if (!subscription) {
+        return res.json({ subscription: null });
+      }
+      
+      const plan = await storage.getSubscriptionPlanById(subscription.planId);
+      
+      res.json({ 
+        subscription: {
+          ...subscription,
+          plan
+        }
+      });
+    } catch (error) {
+      console.error(error);
+      res.status(500).json({ message: "Error retrieving current subscription" });
+    }
+  });
+
+  // Create a Stripe Checkout Session for subscription
+  app.post("/api/subscription/create-checkout-session", checkAuth, async (req, res) => {
+    try {
+      const userId = req.user!.id;
+      const { planId } = req.body;
+      
+      if (!planId) {
+        return res.status(400).json({ message: "Plan ID is required" });
+      }
+      
+      const plan = await storage.getSubscriptionPlanById(parseInt(planId));
+      
+      if (!plan) {
+        return res.status(404).json({ message: "Subscription plan not found" });
+      }
+      
+      // Get or create Stripe customer
+      let user = req.user!;
+      let stripeCustomerId = user.stripeCustomerId;
+      
+      if (!stripeCustomerId) {
+        // Create a new customer
+        const customer = await stripe.customers.create({
+          email: user.email,
+          name: user.displayName || user.username,
+          metadata: {
+            userId: user.id.toString()
+          }
+        });
+        
+        stripeCustomerId = customer.id;
+        
+        // Update user with Stripe customer ID
+        user = await storage.updateUserStripeInfo(user.id, stripeCustomerId);
+      }
+      
+      // Create a checkout session
+      const session = await stripe.checkout.sessions.create({
+        customer: stripeCustomerId,
+        payment_method_types: ["card"],
+        line_items: [
+          {
+            price_data: {
+              currency: "usd",
+              product_data: {
+                name: plan.displayName,
+                description: plan.description
+              },
+              unit_amount: Math.round(plan.price * 100), // Convert to cents
+              recurring: {
+                interval: "month"
+              }
+            },
+            quantity: 1
+          }
+        ],
+        mode: "subscription",
+        success_url: `${req.headers.origin}/subscription/success?session_id={CHECKOUT_SESSION_ID}`,
+        cancel_url: `${req.headers.origin}/subscription/cancel`,
+        metadata: {
+          userId: user.id.toString(),
+          planId: plan.id.toString()
+        }
+      });
+      
+      res.json({ sessionId: session.id, url: session.url });
+    } catch (error) {
+      console.error("Stripe checkout error:", error);
+      res.status(500).json({ message: "Error creating checkout session" });
+    }
+  });
+  
+  // Handle successful subscription
+  app.get("/api/subscription/session", checkAuth, async (req, res) => {
+    try {
+      const { sessionId } = req.query;
+      
+      if (!sessionId || typeof sessionId !== 'string') {
+        return res.status(400).json({ message: "Session ID is required" });
+      }
+      
+      const session = await stripe.checkout.sessions.retrieve(sessionId, {
+        expand: ['subscription', 'customer']
+      });
+      
+      if (!session) {
+        return res.status(404).json({ message: "Session not found" });
+      }
+      
+      // Handle successful subscription setup
+      if (session.status === 'complete' && session.subscription && session.metadata?.userId && session.metadata?.planId) {
+        const userId = parseInt(session.metadata.userId);
+        const planId = parseInt(session.metadata.planId);
+        const subscriptionId = session.subscription as string;
+        
+        // Create or update user subscription
+        const subscription = await storage.createUserSubscription({
+          userId,
+          planId,
+          stripeSubscriptionId: subscriptionId,
+          status: 'active',
+          currentPeriodStart: new Date(),
+          currentPeriodEnd: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), // 30 days from now
+          cancelAtPeriodEnd: false
+        });
+        
+        const plan = await storage.getSubscriptionPlanById(planId);
+        
+        res.json({ 
+          success: true, 
+          subscription: {
+            ...subscription,
+            plan
+          }
+        });
+      } else {
+        res.status(400).json({ message: "Invalid session status" });
+      }
+    } catch (error) {
+      console.error("Subscription session error:", error);
+      res.status(500).json({ message: "Error processing subscription" });
+    }
+  });
+  
+  // Cancel subscription
+  app.post("/api/subscription/cancel", checkAuth, async (req, res) => {
+    try {
+      const userId = req.user!.id;
+      const subscription = await storage.getUserSubscriptionByUserId(userId);
+      
+      if (!subscription || !subscription.stripeSubscriptionId) {
+        return res.status(404).json({ message: "No active subscription found" });
+      }
+      
+      // Cancel at period end in Stripe
+      await stripe.subscriptions.update(subscription.stripeSubscriptionId, {
+        cancel_at_period_end: true
+      });
+      
+      // Update local subscription status
+      const updatedSubscription = await storage.updateUserSubscriptionStatus(subscription.id, 'canceling');
+      
+      res.json({ success: true, subscription: updatedSubscription });
+    } catch (error) {
+      console.error("Subscription cancellation error:", error);
+      res.status(500).json({ message: "Error canceling subscription" });
     }
   });
 
