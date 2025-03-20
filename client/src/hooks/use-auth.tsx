@@ -71,7 +71,7 @@ const AuthContext = createContext<AuthContextType>(defaultAuthState);
 // Auth provider component
 function AuthProvider({ children }: { children: ReactNode }) {
   const { toast } = useToast();
-  
+
   // User data query
   const {
     data: user,
@@ -97,11 +97,11 @@ function AuthProvider({ children }: { children: ReactNode }) {
           body: JSON.stringify(credentials),
           credentials: "include",
         });
-        
+
         if (!res.ok) {
           const errorText = await res.text();
           let errorMessage = "Login failed";
-          
+
           try {
             const errorData = JSON.parse(errorText);
             if (errorData.message) {
@@ -111,10 +111,10 @@ function AuthProvider({ children }: { children: ReactNode }) {
             // If JSON parsing fails, use the raw error text
             if (errorText) errorMessage = errorText;
           }
-          
+
           throw new Error(errorMessage);
         }
-        
+
         return await res.json();
       } catch (error: any) {
         console.error("Login error:", error);
@@ -146,18 +146,18 @@ function AuthProvider({ children }: { children: ReactNode }) {
       try {
         // Remove confirmPassword before sending to API
         const { confirmPassword, ...registerData } = userData;
-        
+
         const res = await fetch("/api/register", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(registerData),
           credentials: "include",
         });
-        
+
         if (!res.ok) {
           const errorText = await res.text();
           let errorMessage = "Registration failed";
-          
+
           try {
             const errorData = JSON.parse(errorText);
             if (errorData.message) {
@@ -167,10 +167,10 @@ function AuthProvider({ children }: { children: ReactNode }) {
             // If JSON parsing fails, use the raw error text
             if (errorText) errorMessage = errorText;
           }
-          
+
           throw new Error(errorMessage);
         }
-        
+
         return await res.json();
       } catch (error: any) {
         console.error("Registration error:", error);
@@ -185,6 +185,7 @@ function AuthProvider({ children }: { children: ReactNode }) {
       });
     },
     onError: (error: Error) => {
+      console.error('Registration error:', error);
       toast({
         title: "Registration failed",
         description: error.message || "Could not create account",
@@ -204,7 +205,7 @@ function AuthProvider({ children }: { children: ReactNode }) {
           method: "POST",
           credentials: "include",
         });
-        
+
         if (!res.ok) {
           const errorText = await res.text();
           throw new Error(errorText || "Logout failed");

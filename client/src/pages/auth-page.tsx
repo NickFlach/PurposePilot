@@ -72,9 +72,10 @@ export default function AuthPage() {
 
   const onRegisterSubmit = async (values: z.infer<typeof registerSchema>) => {
     try {
+      console.log("Submitting registration with values:", values);
       registerMutation.mutate(values);
     } catch (error) {
-      console.error("Registration error:", error);
+      console.error("Registration error in submit handler:", error);
     }
   };
 
