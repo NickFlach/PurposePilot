@@ -20,13 +20,14 @@ import {
   FormMessage 
 } from "@/components/ui/form";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Redirect } from "wouter";
-import { useState } from "react";
+import { Redirect, useLocation } from "wouter";
+import { useState, useEffect } from "react";
 import { Loader2 } from "lucide-react";
 
 export default function AuthPage() {
   const { user, loginMutation, registerMutation } = useAuth();
   const [activeTab, setActiveTab] = useState<string>("login");
+  const [, setLocation] = useLocation();
 
   // Login form
   const loginForm = useForm<z.infer<typeof loginSchema>>({
@@ -48,6 +49,13 @@ export default function AuthPage() {
       confirmPassword: "",
     },
   });
+
+  // Redirect user when authentication state changes
+  useEffect(() => {
+    if (user) {
+      setLocation("/");
+    }
+  }, [user, setLocation]);
 
   // Submit handlers
   const onLoginSubmit = async (values: z.infer<typeof loginSchema>) => {
