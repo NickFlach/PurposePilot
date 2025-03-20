@@ -1,6 +1,6 @@
 import session from "express-session";
 import connectPg from "connect-pg-simple";
-import { eq, and, desc } from "drizzle-orm";
+import { eq, and, desc, asc } from "drizzle-orm";
 import { 
   User, InsertUser, users,
   PathfinderResult, InsertPathfinderResult, pathfinderResults,
@@ -158,16 +158,15 @@ export class DatabaseStorage implements IStorage {
   
   // Pathfinder results methods
   async createPathfinderResult(insertResult: InsertPathfinderResult): Promise<PathfinderResult> {
-    // Ensure strengthsData and suggestedPaths are correctly typed
-    const valuesToInsert = {
-      userId: insertResult.userId,
-      strengthsData: insertResult.strengthsData || null,
-      suggestedPaths: Array.isArray(insertResult.suggestedPaths) ? insertResult.suggestedPaths : null
-    };
-    
+    // Create a properly typed value for insertion
+    // Using an array syntax for .values() to match expected type
     const result = await db
       .insert(pathfinderResults)
-      .values(valuesToInsert)
+      .values([{
+        userId: insertResult.userId,
+        strengthsData: insertResult.strengthsData || null,
+        suggestedPaths: Array.isArray(insertResult.suggestedPaths) ? insertResult.suggestedPaths : null
+      }])
       .returning();
     
     return result[0];
@@ -408,17 +407,18 @@ export class DatabaseStorage implements IStorage {
     // Check if user already has a conversation
     const existingConversation = await this.getAiConversationByUserId(insertConversation.userId);
     
-    // Make sure messages is properly typed as an array
-    const typedMessages = Array.isArray(insertConversation.messages) 
-      ? insertConversation.messages 
-      : [];
+    // Explicitly cast messages to the correct type
+    const typedMessages: { role: string; content: string }[] = 
+      Array.isArray(insertConversation.messages) 
+        ? [...insertConversation.messages] // Create a new array to ensure proper typing
+        : [];
     
     if (existingConversation) {
       // Update existing conversation
       const result = await db
         .update(aiConversations)
         .set({ 
-          messages: typedMessages,
+          messages: typedMessages as any, // Type cast to avoid error
           updatedAt: new Date() 
         })
         .where(eq(aiConversations.id, existingConversation.id))
@@ -426,13 +426,15 @@ export class DatabaseStorage implements IStorage {
       
       return result[0];
     } else {
-      // Create new conversation - using only the fields that exist in the schema
+      // Create new conversation with properly typed data
+      const insertData = {
+        userId: insertConversation.userId,
+        messages: typedMessages as any // Type cast to avoid error
+      };
+      
       const result = await db
         .insert(aiConversations)
-        .values({
-          userId: insertConversation.userId,
-          messages: typedMessages
-        })
+        .values(insertData)
         .returning();
       
       return result[0];
@@ -534,7 +536,7 @@ export class DatabaseStorage implements IStorage {
       .select()
       .from(communityComments)
       .where(eq(communityComments.postId, postId))
-      .orderBy(communityComments.createdAt, "asc"); // Oldest first
+      .orderBy(asc(communityComments.createdAt)); // Oldest first
     
     const results = [];
     

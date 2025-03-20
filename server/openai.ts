@@ -8,9 +8,18 @@ const openai = new OpenAI({
 // Helper function to convert our simple message format to OpenAI's expected format
 function convertToOpenAIMessages(messages: { role: string; content: string }[]) {
   return messages.map(msg => {
+    // Handle function role separately
+    if (msg.role === 'function') {
+      return {
+        role: 'function' as const,
+        name: 'default_function',
+        content: msg.content
+      };
+    }
+    
     // Ensure role is one of the valid OpenAI roles
-    const role = ['system', 'user', 'assistant', 'function', 'tool'].includes(msg.role) 
-      ? msg.role as 'system' | 'user' | 'assistant' | 'function' | 'tool'
+    const role = ['system', 'user', 'assistant', 'tool'].includes(msg.role) 
+      ? msg.role as 'system' | 'user' | 'assistant' | 'tool'
       : 'user'; // default to user if invalid role
     
     return {
@@ -240,7 +249,7 @@ export async function generateDailyInsight(): Promise<{
       model: "gpt-4o",
       messages: [
         {
-          role: "system",
+          role: "system" as const,
           content: `You are a wisdom curator who selects inspiring quotes and creates reflective prompts for personal growth.
           Provide a daily insight with an inspiring quote, its author, and a brief reflection question that invites deep thinking.
           Return data in JSON format with these fields:
@@ -249,7 +258,7 @@ export async function generateDailyInsight(): Promise<{
           - reflection (string, a thought-provoking question related to the quote)`
         },
         {
-          role: "user",
+          role: "user" as const,
           content: "Generate today's insight with a powerful quote and reflection prompt."
         }
       ],
