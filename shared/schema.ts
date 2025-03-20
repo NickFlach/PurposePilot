@@ -13,6 +13,11 @@ export const users = pgTable("users", {
   journeyStage: text("journey_stage").default("calling").notNull(),
   profileImageUrl: text("profile_image_url"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
+  subscriptionTier: text("subscription_tier").default("free").notNull(), // free, basic, mentor, premium
+  stripeCustomerId: text("stripe_customer_id"),
+  stripeSubscriptionId: text("stripe_subscription_id"),
+  subscriptionStatus: text("subscription_status").default("inactive"),
+  subscriptionExpiresAt: timestamp("subscription_expires_at"),
 });
 
 export const insertUserSchema = createInsertSchema(users)
@@ -167,6 +172,38 @@ export const communityComments = pgTable("community_comments", {
 export const insertCommunityCommentSchema = createInsertSchema(communityComments)
   .omit({ id: true, createdAt: true, updatedAt: true });
 
+export const subscriptionPlans = pgTable("subscription_plans", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull().unique(),
+  displayName: text("display_name").notNull(),
+  description: text("description").notNull(),
+  price: integer("price").notNull(), // in cents
+  stripePriceId: text("stripe_price_id").notNull(),
+  features: json("features").$type<string[]>().notNull(),
+  tier: text("tier").notNull(), // basic, mentor, premium
+  active: boolean("active").default(true).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertSubscriptionPlanSchema = createInsertSchema(subscriptionPlans)
+  .omit({ id: true, createdAt: true });
+
+export const userSubscriptions = pgTable("user_subscriptions", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").notNull().references(() => users.id),
+  planId: integer("plan_id").notNull().references(() => subscriptionPlans.id),
+  status: text("status").default("active").notNull(), // active, canceled, past_due
+  stripeSubscriptionId: text("stripe_subscription_id"),
+  currentPeriodStart: timestamp("current_period_start"),
+  currentPeriodEnd: timestamp("current_period_end"),
+  cancelAtPeriodEnd: boolean("cancel_at_period_end").default(false),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const insertUserSubscriptionSchema = createInsertSchema(userSubscriptions)
+  .omit({ id: true, createdAt: true, updatedAt: true });
+
 // Define types based on schemas
 export type User = typeof users.$inferSelect;
 export type InsertUser = z.infer<typeof insertUserSchema>;
@@ -200,3 +237,9 @@ export type InsertCommunityPost = z.infer<typeof insertCommunityPostSchema>;
 
 export type CommunityComment = typeof communityComments.$inferSelect;
 export type InsertCommunityComment = z.infer<typeof insertCommunityCommentSchema>;
+
+export type SubscriptionPlan = typeof subscriptionPlans.$inferSelect;
+export type InsertSubscriptionPlan = z.infer<typeof insertSubscriptionPlanSchema>;
+
+export type UserSubscription = typeof userSubscriptions.$inferSelect;
+export type InsertUserSubscription = z.infer<typeof insertUserSubscriptionSchema>;
