@@ -52,9 +52,13 @@ export default function AuthPage() {
 
   // Redirect user when authentication state changes
   useEffect(() => {
-    if (user) {
-      setLocation("/");
-    }
+    const redirectIfAuthenticated = async () => {
+      if (user) {
+        await new Promise(resolve => setTimeout(resolve, 100)); // Small delay to ensure state is settled
+        setLocation("/", { replace: true });
+      }
+    };
+    redirectIfAuthenticated();
   }, [user, setLocation]);
 
   // Submit handlers
