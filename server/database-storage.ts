@@ -1,0 +1,559 @@
+import session from "express-session";
+import connectPg from "connect-pg-simple";
+import { drizzle } from "drizzle-orm/postgres-js";
+import { eq, and, SQL } from "drizzle-orm";
+import postgres from "postgres";
+import { 
+  User, InsertUser, users,
+  PathfinderResult, InsertPathfinderResult, pathfinderResults,
+  Quest, InsertQuest, quests,
+  UserQuest, InsertUserQuest, userQuests,
+  Achievement, InsertAchievement, achievements,
+  UserAchievement, InsertUserAchievement, userAchievements,
+  JournalEntry, InsertJournalEntry, journalEntries,
+  AiConversation, InsertAiConversation, aiConversations,
+  CommunityPost, InsertCommunityPost, communityPosts,
+  CommunityComment, InsertCommunityComment, communityComments,
+} from "@shared/schema";
+import { IStorage } from "./storage";
+
+// Create PostgreSQL connection
+const connectionString = process.env.DATABASE_URL;
+
+// Client for queries
+const queryClient = postgres(connectionString as string);
+// Client for drizzle
+const db = drizzle(queryClient);
+
+// Session store for PostgreSQL
+const PostgresStore = connectPg(session);
+
+// Database storage implementation
+export class DatabaseStorage implements IStorage {
+  sessionStore: session.SessionStore;
+  
+  constructor() {
+    this.sessionStore = new PostgresStore({
+      conObject: {
+        connectionString: process.env.DATABASE_URL,
+      },
+      createTableIfMissing: true,
+    });
+
+    // Initialize with sample data after database is set up
+    this.initializeData().catch(console.error);
+  }
+  
+  private async initializeData() {
+    try {
+      // Check if we have any users first
+      const existingUsers = await db.select().from(users).limit(1);
+      
+      if (existingUsers.length === 0) {
+        console.log("Initializing database with sample data...");
+        
+        // Create some quests
+        await this.createQuest({
+          title: 'Daily reflection journal entry',
+          description: 'Write about a time you felt truly confident',
+          xpReward: 15,
+          isDaily: true,
+          questType: 'reflection',
+          createdAt: new Date(),
+        });
+        
+        await this.createQuest({
+          title: 'Complete strengths assessment',
+          description: 'Finish Part 2 of the Pathfinder Quiz',
+          xpReward: 25,
+          isDaily: true,
+          questType: 'assessment',
+          createdAt: new Date(),
+        });
+        
+        await this.createQuest({
+          title: 'Connect with a mentor',
+          description: 'Reach out to one community mentor',
+          xpReward: 30,
+          isDaily: true,
+          questType: 'social',
+          createdAt: new Date(),
+        });
+        
+        // Create some achievements
+        await this.createAchievement({
+          title: 'Self-Discovery Pioneer',
+          description: 'Completed your first full self-assessment',
+          icon: 'lightbulb',
+          xpReward: 50,
+          achievementType: 'assessment',
+          createdAt: new Date(),
+        });
+        
+        await this.createAchievement({
+          title: 'Consistent Journaler',
+          description: 'Maintained a 5-day journaling streak',
+          icon: 'book-open',
+          xpReward: 35,
+          achievementType: 'journal',
+          createdAt: new Date(),
+        });
+        
+        await this.createAchievement({
+          title: 'Community Contributor',
+          description: 'Participated in your first group discussion',
+          icon: 'users',
+          xpReward: 25,
+          achievementType: 'social',
+          createdAt: new Date(),
+        });
+        
+        console.log("Sample data initialized successfully!");
+      }
+    } catch (error) {
+      console.error("Error initializing database:", error);
+    }
+  }
+  
+  // User methods
+  async getUser(id: number): Promise<User | undefined> {
+    const result = await db.select().from(users).where(eq(users.id, id));
+    return result[0];
+  }
+  
+  async getUserByUsername(username: string): Promise<User | undefined> {
+    const result = await db.select().from(users).where(eq(users.username, username));
+    return result[0];
+  }
+  
+  async getUserByEmail(email: string): Promise<User | undefined> {
+    const result = await db.select().from(users).where(eq(users.email, email));
+    return result[0];
+  }
+  
+  async createUser(insertUser: InsertUser): Promise<User> {
+    const result = await db.insert(users).values({
+      ...insertUser,
+      level: 1,
+      xp: 0,
+      journeyStage: 'calling',
+      profileImageUrl: null
+    }).returning();
+    return result[0];
+  }
+  
+  async updateUserXP(userId: number, xpAmount: number): Promise<User> {
+    const user = await this.getUser(userId);
+    if (!user) {
+      throw new Error(`User with ID ${userId} not found`);
+    }
+    
+    const newXp = user.xp + xpAmount;
+    const newLevel = 1 + Math.floor(newXp / 100);
+    
+    const result = await db
+      .update(users)
+      .set({ 
+        xp: newXp,
+        level: newLevel > user.level ? newLevel : user.level 
+      })
+      .where(eq(users.id, userId))
+      .returning();
+    
+    return result[0];
+  }
+  
+  async updateUserJourneyStage(userId: number, stage: string): Promise<User> {
+    const result = await db
+      .update(users)
+      .set({ journeyStage: stage })
+      .where(eq(users.id, userId))
+      .returning();
+    
+    return result[0];
+  }
+  
+  // Pathfinder results methods
+  async createPathfinderResult(insertResult: InsertPathfinderResult): Promise<PathfinderResult> {
+    const result = await db
+      .insert(pathfinderResults)
+      .values(insertResult)
+      .returning();
+    
+    return result[0];
+  }
+  
+  async getPathfinderResultByUserId(userId: number): Promise<PathfinderResult | undefined> {
+    const result = await db
+      .select()
+      .from(pathfinderResults)
+      .where(eq(pathfinderResults.userId, userId));
+    
+    return result[0];
+  }
+  
+  // Quest methods
+  async createQuest(insertQuest: InsertQuest): Promise<Quest> {
+    const result = await db
+      .insert(quests)
+      .values(insertQuest)
+      .returning();
+    
+    return result[0];
+  }
+  
+  async getQuests(): Promise<Quest[]> {
+    return db.select().from(quests);
+  }
+  
+  async getDailyQuests(): Promise<Quest[]> {
+    return db
+      .select()
+      .from(quests)
+      .where(eq(quests.isDaily, true));
+  }
+  
+  async getQuestById(id: number): Promise<Quest | undefined> {
+    const result = await db
+      .select()
+      .from(quests)
+      .where(eq(quests.id, id));
+    
+    return result[0];
+  }
+  
+  // User quest methods
+  async assignQuestToUser(insertUserQuest: InsertUserQuest): Promise<UserQuest> {
+    const result = await db
+      .insert(userQuests)
+      .values({
+        ...insertUserQuest,
+        completed: false,
+        completedAt: null,
+        assignedAt: new Date()
+      })
+      .returning();
+    
+    return result[0];
+  }
+  
+  async getUserQuests(userId: number): Promise<(UserQuest & { quest: Quest })[]> {
+    const userQuestsResult = await db
+      .select()
+      .from(userQuests)
+      .where(eq(userQuests.userId, userId));
+    
+    const results = [];
+    
+    for (const userQuest of userQuestsResult) {
+      const quest = await this.getQuestById(userQuest.questId);
+      if (quest) {
+        results.push({
+          ...userQuest,
+          quest
+        });
+      }
+    }
+    
+    return results;
+  }
+  
+  async completeUserQuest(userId: number, questId: number): Promise<UserQuest> {
+    const result = await db
+      .update(userQuests)
+      .set({ 
+        completed: true, 
+        completedAt: new Date() 
+      })
+      .where(
+        and(
+          eq(userQuests.userId, userId),
+          eq(userQuests.questId, questId)
+        )
+      )
+      .returning();
+    
+    if (result.length === 0) {
+      throw new Error(`UserQuest with userId ${userId} and questId ${questId} not found`);
+    }
+    
+    // Award XP to the user
+    const quest = await this.getQuestById(questId);
+    if (quest) {
+      await this.updateUserXP(userId, quest.xpReward);
+    }
+    
+    return result[0];
+  }
+  
+  // Achievement methods
+  async createAchievement(insertAchievement: InsertAchievement): Promise<Achievement> {
+    const result = await db
+      .insert(achievements)
+      .values(insertAchievement)
+      .returning();
+    
+    return result[0];
+  }
+  
+  async getAchievements(): Promise<Achievement[]> {
+    return db.select().from(achievements);
+  }
+  
+  async getAchievementById(id: number): Promise<Achievement | undefined> {
+    const result = await db
+      .select()
+      .from(achievements)
+      .where(eq(achievements.id, id));
+    
+    return result[0];
+  }
+  
+  // User achievement methods
+  async unlockAchievement(insertUserAchievement: InsertUserAchievement): Promise<UserAchievement> {
+    // Check if already unlocked
+    const existing = await db
+      .select()
+      .from(userAchievements)
+      .where(
+        and(
+          eq(userAchievements.userId, insertUserAchievement.userId),
+          eq(userAchievements.achievementId, insertUserAchievement.achievementId)
+        )
+      );
+      
+    if (existing.length > 0) {
+      return existing[0];
+    }
+    
+    const result = await db
+      .insert(userAchievements)
+      .values({
+        ...insertUserAchievement,
+        unlockedAt: new Date()
+      })
+      .returning();
+    
+    // Award XP to the user
+    const achievement = await this.getAchievementById(insertUserAchievement.achievementId);
+    if (achievement) {
+      await this.updateUserXP(insertUserAchievement.userId, achievement.xpReward);
+    }
+    
+    return result[0];
+  }
+  
+  async getUserAchievements(userId: number): Promise<(UserAchievement & { achievement: Achievement })[]> {
+    const userAchievementsResult = await db
+      .select()
+      .from(userAchievements)
+      .where(eq(userAchievements.userId, userId));
+    
+    const results = [];
+    
+    for (const userAchievement of userAchievementsResult) {
+      const achievement = await this.getAchievementById(userAchievement.achievementId);
+      if (achievement) {
+        results.push({
+          ...userAchievement,
+          achievement
+        });
+      }
+    }
+    
+    return results;
+  }
+  
+  // Journal methods
+  async createJournalEntry(insertEntry: InsertJournalEntry): Promise<JournalEntry> {
+    const now = new Date();
+    const result = await db
+      .insert(journalEntries)
+      .values({
+        ...insertEntry,
+        updatedAt: now
+      })
+      .returning();
+    
+    return result[0];
+  }
+  
+  async getUserJournalEntries(userId: number): Promise<JournalEntry[]> {
+    return db
+      .select()
+      .from(journalEntries)
+      .where(eq(journalEntries.userId, userId))
+      .orderBy(journalEntries.createdAt, "desc"); // Newest first
+  }
+  
+  async getJournalEntryById(id: number): Promise<JournalEntry | undefined> {
+    const result = await db
+      .select()
+      .from(journalEntries)
+      .where(eq(journalEntries.id, id));
+    
+    return result[0];
+  }
+  
+  async updateJournalEntry(id: number, content: string, title: string): Promise<JournalEntry> {
+    const result = await db
+      .update(journalEntries)
+      .set({ 
+        content, 
+        title, 
+        updatedAt: new Date() 
+      })
+      .where(eq(journalEntries.id, id))
+      .returning();
+    
+    if (result.length === 0) {
+      throw new Error(`Journal entry with ID ${id} not found`);
+    }
+    
+    return result[0];
+  }
+  
+  // AI conversation methods
+  async createOrUpdateAiConversation(insertConversation: InsertAiConversation): Promise<AiConversation> {
+    // Check if user already has a conversation
+    const existingConversation = await this.getAiConversationByUserId(insertConversation.userId);
+    
+    if (existingConversation) {
+      // Update existing conversation
+      const result = await db
+        .update(aiConversations)
+        .set({ 
+          messages: insertConversation.messages,
+          updatedAt: new Date() 
+        })
+        .where(eq(aiConversations.id, existingConversation.id))
+        .returning();
+      
+      return result[0];
+    } else {
+      // Create new conversation
+      const now = new Date();
+      const result = await db
+        .insert(aiConversations)
+        .values({
+          ...insertConversation,
+          updatedAt: now
+        })
+        .returning();
+      
+      return result[0];
+    }
+  }
+  
+  async getAiConversationByUserId(userId: number): Promise<AiConversation | undefined> {
+    const result = await db
+      .select()
+      .from(aiConversations)
+      .where(eq(aiConversations.userId, userId));
+    
+    return result[0];
+  }
+  
+  // Community methods
+  async createCommunityPost(insertPost: InsertCommunityPost): Promise<CommunityPost> {
+    const now = new Date();
+    const result = await db
+      .insert(communityPosts)
+      .values({
+        ...insertPost,
+        likes: 0,
+        updatedAt: now
+      })
+      .returning();
+    
+    return result[0];
+  }
+  
+  async getCommunityPosts(): Promise<(CommunityPost & { user: User })[]> {
+    const posts = await db
+      .select()
+      .from(communityPosts)
+      .orderBy(communityPosts.createdAt, "desc"); // Newest first
+    
+    const results = [];
+    
+    for (const post of posts) {
+      const user = await this.getUser(post.userId);
+      if (user) {
+        results.push({
+          ...post,
+          user
+        });
+      }
+    }
+    
+    return results;
+  }
+  
+  async getCommunityPostById(id: number): Promise<(CommunityPost & { user: User }) | undefined> {
+    const result = await db
+      .select()
+      .from(communityPosts)
+      .where(eq(communityPosts.id, id));
+    
+    if (result.length === 0) {
+      return undefined;
+    }
+    
+    const post = result[0];
+    const user = await this.getUser(post.userId);
+    
+    if (!user) {
+      throw new Error(`User with ID ${post.userId} not found`);
+    }
+    
+    return { ...post, user };
+  }
+  
+  async likeCommunityPost(id: number): Promise<CommunityPost> {
+    const post = await this.getCommunityPostById(id);
+    if (!post) {
+      throw new Error(`Post with ID ${id} not found`);
+    }
+    
+    const result = await db
+      .update(communityPosts)
+      .set({ likes: post.likes + 1 })
+      .where(eq(communityPosts.id, id))
+      .returning();
+    
+    return result[0];
+  }
+  
+  // Comment methods
+  async createCommunityComment(insertComment: InsertCommunityComment): Promise<CommunityComment> {
+    const result = await db
+      .insert(communityComments)
+      .values(insertComment)
+      .returning();
+    
+    return result[0];
+  }
+  
+  async getCommentsByPostId(postId: number): Promise<(CommunityComment & { user: User })[]> {
+    const comments = await db
+      .select()
+      .from(communityComments)
+      .where(eq(communityComments.postId, postId))
+      .orderBy(communityComments.createdAt, "asc"); // Oldest first
+    
+    const results = [];
+    
+    for (const comment of comments) {
+      const user = await this.getUser(comment.userId);
+      if (user) {
+        results.push({
+          ...comment,
+          user
+        });
+      }
+    }
+    
+    return results;
+  }
+}
