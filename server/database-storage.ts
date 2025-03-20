@@ -1,8 +1,6 @@
 import session from "express-session";
 import connectPg from "connect-pg-simple";
-import { drizzle } from "drizzle-orm/postgres-js";
-import { eq, and, SQL } from "drizzle-orm";
-import postgres from "postgres";
+import { eq, and, desc } from "drizzle-orm";
 import { 
   User, InsertUser, users,
   PathfinderResult, InsertPathfinderResult, pathfinderResults,
@@ -16,27 +14,18 @@ import {
   CommunityComment, InsertCommunityComment, communityComments,
 } from "@shared/schema";
 import { IStorage } from "./storage";
-
-// Create PostgreSQL connection
-const connectionString = process.env.DATABASE_URL;
-
-// Client for queries
-const queryClient = postgres(connectionString as string);
-// Client for drizzle
-const db = drizzle(queryClient);
+import { pool, db } from "./db";
 
 // Session store for PostgreSQL
 const PostgresStore = connectPg(session);
 
 // Database storage implementation
 export class DatabaseStorage implements IStorage {
-  sessionStore: session.SessionStore;
+  sessionStore: any; // Using any type for sessionStore to avoid TypeScript issues
   
   constructor() {
     this.sessionStore = new PostgresStore({
-      conObject: {
-        connectionString: process.env.DATABASE_URL,
-      },
+      pool,
       createTableIfMissing: true,
     });
 
@@ -58,8 +47,7 @@ export class DatabaseStorage implements IStorage {
           description: 'Write about a time you felt truly confident',
           xpReward: 15,
           isDaily: true,
-          questType: 'reflection',
-          createdAt: new Date(),
+          questType: 'reflection'
         });
         
         await this.createQuest({
@@ -67,8 +55,7 @@ export class DatabaseStorage implements IStorage {
           description: 'Finish Part 2 of the Pathfinder Quiz',
           xpReward: 25,
           isDaily: true,
-          questType: 'assessment',
-          createdAt: new Date(),
+          questType: 'assessment'
         });
         
         await this.createQuest({
@@ -76,8 +63,7 @@ export class DatabaseStorage implements IStorage {
           description: 'Reach out to one community mentor',
           xpReward: 30,
           isDaily: true,
-          questType: 'social',
-          createdAt: new Date(),
+          questType: 'social'
         });
         
         // Create some achievements
@@ -86,8 +72,7 @@ export class DatabaseStorage implements IStorage {
           description: 'Completed your first full self-assessment',
           icon: 'lightbulb',
           xpReward: 50,
-          achievementType: 'assessment',
-          createdAt: new Date(),
+          achievementType: 'assessment'
         });
         
         await this.createAchievement({
@@ -95,8 +80,7 @@ export class DatabaseStorage implements IStorage {
           description: 'Maintained a 5-day journaling streak',
           icon: 'book-open',
           xpReward: 35,
-          achievementType: 'journal',
-          createdAt: new Date(),
+          achievementType: 'journal'
         });
         
         await this.createAchievement({
@@ -104,8 +88,7 @@ export class DatabaseStorage implements IStorage {
           description: 'Participated in your first group discussion',
           icon: 'users',
           xpReward: 25,
-          achievementType: 'social',
-          createdAt: new Date(),
+          achievementType: 'social'
         });
         
         console.log("Sample data initialized successfully!");
@@ -383,7 +366,7 @@ export class DatabaseStorage implements IStorage {
       .select()
       .from(journalEntries)
       .where(eq(journalEntries.userId, userId))
-      .orderBy(journalEntries.createdAt, "desc"); // Newest first
+      .orderBy(desc(journalEntries.createdAt)); // Newest first
   }
   
   async getJournalEntryById(id: number): Promise<JournalEntry | undefined> {
@@ -473,7 +456,7 @@ export class DatabaseStorage implements IStorage {
     const posts = await db
       .select()
       .from(communityPosts)
-      .orderBy(communityPosts.createdAt, "desc"); // Newest first
+      .orderBy(desc(communityPosts.createdAt)); // Newest first
     
     const results = [];
     

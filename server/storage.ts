@@ -69,7 +69,7 @@ export interface IStorage {
   getCommentsByPostId(postId: number): Promise<(CommunityComment & { user: User })[]>;
   
   // Session store
-  sessionStore: session.SessionStore;
+  sessionStore: any; // Using 'any' type to fix type issues
 }
 
 export class MemStorage implements IStorage {
@@ -84,7 +84,7 @@ export class MemStorage implements IStorage {
   private communityPosts: Map<number, CommunityPost>;
   private communityComments: Map<number, CommunityComment>;
   
-  sessionStore: session.SessionStore;
+  sessionStore: any;
   currentUserId: number;
   currentPathfinderResultId: number;
   currentQuestId: number;
