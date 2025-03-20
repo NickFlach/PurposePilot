@@ -32,6 +32,7 @@ interface JournalEditorProps {
     title: string;
     content: string;
     prompt?: string;
+    createdAt?: string | Date;
   } | null;
   isCreating: boolean;
   onSave: (title: string, content: string, prompt?: string) => void;
@@ -312,9 +313,8 @@ export default function JournalEditor({
               size="sm"
               className="h-8 w-8 p-0"
               onClick={() => {
-                if (quillRef.current) {
-                  const quill = quillRef.current.getEditor();
-                  quill.history?.undo();
+                if (document.execCommand) {
+                  document.execCommand('undo');
                   focusEditor();
                 }
               }}
@@ -334,9 +334,8 @@ export default function JournalEditor({
               size="sm"
               className="h-8 w-8 p-0"
               onClick={() => {
-                if (quillRef.current) {
-                  const quill = quillRef.current.getEditor();
-                  quill.history?.redo();
+                if (document.execCommand) {
+                  document.execCommand('redo');
                   focusEditor();
                 }
               }}
@@ -375,7 +374,7 @@ export default function JournalEditor({
             <p className="text-gray-500 dark:text-gray-400 max-w-md mb-6">
               Select an existing entry to edit or create a new one to start journaling your thoughts and reflections.
             </p>
-            <Button onClick={() => setIsCreating(true)}>Create New Entry</Button>
+            <Button onClick={() => onSave("New Journal Entry", "<p>Start writing your thoughts here...</p>")}>Create New Entry</Button>
           </div>
         ) : (
           <>
