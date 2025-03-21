@@ -38,7 +38,7 @@ export function setupAuth(app: Express) {
       sameSite: process.env.NODE_ENV === "production" ? 'strict' : 'lax',
       maxAge: 24 * 60 * 60 * 1000, // 24 hours
     },
-    store: storage.sessionStore,
+    store: storage.pgSessionStore, // Using PostgreSQL session store
   };
 
   app.set("trust proxy", 1);

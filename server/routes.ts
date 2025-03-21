@@ -1036,12 +1036,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Initialize Stripe
+  let stripe: Stripe | null = null;
   if (!process.env.STRIPE_SECRET_KEY) {
     console.error("Missing STRIPE_SECRET_KEY environment variable");
+  } else {
+    stripe = new Stripe(process.env.STRIPE_SECRET_KEY, {
+      apiVersion: "2023-10-16",
+    });
   }
-  const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
-    apiVersion: "2023-10-16",
-  });
 
   // Subscription Plan routes
   app.get("/api/subscription/plans", async (req, res) => {
