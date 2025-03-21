@@ -471,14 +471,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
   
-  // OpenAI Agent routes
+  // OpenAI Agent routes with enhanced context integration
   app.post("/api/agent/chat", checkAuth, async (req, res) => {
     try {
       console.log("[AGENT] Chat request received");
-      console.log("[AGENT] Request body:", req.body);
       
       const userId = req.user!.id;
-      const { message } = req.body;
+      const { message, conversationId, includeContext = true } = req.body;
       
       if (!message) {
         return res.status(400).json({ message: "Message is required" });
@@ -488,29 +487,69 @@ export async function registerRoutes(app: Express): Promise<Server> {
       let conversation = await storage.getAiConversationByUserId(userId);
       let messages = conversation?.messages || [];
       
+      if (typeof messages === 'string') {
+        try {
+          messages = JSON.parse(messages);
+        } catch (err) {
+          console.error("[AGENT] Error parsing messages:", err);
+          messages = [];
+        }
+      }
+      
+      // Add timestamp to user message
+      const userMessage = { 
+        role: "user", 
+        content: message,
+        timestamp: new Date().toISOString()
+      };
+      
       // Process agent request with conversation history (limit to last 10 messages)
-      const recentMessages = messages.slice(-10);
+      const recentMessages = Array.isArray(messages) ? messages.slice(-10) : [];
       const agentResponse = await processAgentRequest(userId, message, recentMessages);
       
-      // Add user message to conversation
-      messages.push({ role: "user", content: message });
+      // Add timestamp to assistant message
+      const assistantMessage = {
+        role: "assistant", 
+        content: agentResponse.response,
+        timestamp: new Date().toISOString()
+      };
       
-      // Add AI response to conversation
-      messages.push({ role: "assistant", content: agentResponse.response });
+      // Add the new messages to the conversation array
+      const updatedMessages = Array.isArray(messages) 
+        ? [...messages, userMessage, assistantMessage]
+        : [userMessage, assistantMessage];
+      
+      // Generate a title if this is a new conversation
+      let title = conversation?.title || "New conversation";
+      if (!conversation || !conversation.title) {
+        try {
+          title = await generateConversationTitle(userId, updatedMessages);
+        } catch (err) {
+          console.error("[AGENT] Error generating title:", err);
+          title = "Conversation " + new Date().toLocaleDateString();
+        }
+      }
       
       // Update conversation in storage
       await storage.createOrUpdateAiConversation({
         userId,
-        messages
+        messages: JSON.stringify(updatedMessages),
+        lastMessageAt: new Date(),
+        title,
+        ...(conversation?.id ? { id: conversation.id } : {})
       });
       
       // Extract insights from the conversation if appropriate
-      const insights = await extractInsightsFromConversation(userId, messages);
+      const insights = updatedMessages.length >= 4 
+        ? await extractInsightsFromConversation(userId, updatedMessages)
+        : [];
       
       res.json({
         message: agentResponse.response,
         actions: agentResponse.actions || [],
-        insights: insights || []
+        insights: insights || [],
+        conversationId: conversation?.id || null,
+        title
       });
     } catch (error) {
       console.error("[AGENT] Error:", error);
@@ -791,6 +830,73 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("[AGENT] Error completing exercise:", error);
       res.status(500).json({ message: "Error completing exercise" });
+    }
+  });
+  
+  // Extract insights API route
+  app.post("/api/agent/extract-insights", checkAuth, async (req, res) => {
+    try {
+      const userId = req.user!.id;
+      
+      // Get conversation history
+      const conversation = await storage.getAiConversationByUserId(userId);
+      
+      if (!conversation || !conversation.messages) {
+        return res.status(400).json({ message: "No conversation history found" });
+      }
+      
+      let messages;
+      if (typeof conversation.messages === 'string') {
+        try {
+          messages = JSON.parse(conversation.messages);
+        } catch (err) {
+          console.error("[AGENT] Error parsing messages:", err);
+          return res.status(400).json({ message: "Error parsing conversation history" });
+        }
+      } else {
+        messages = conversation.messages;
+      }
+      
+      // Need at least a few messages for meaningful insights
+      if (messages.length < 4) {
+        return res.status(400).json({ message: "Not enough conversation history for insights" });
+      }
+      
+      // Extract insights from the conversation
+      const insights = await extractInsightsFromConversation(userId, messages);
+      
+      // Get user's journey
+      const journey = await storage.getPathfinderJourneyByUserId(userId);
+      
+      if (journey && journey.personalInsights) {
+        // Add insights to the journey if not already present
+        if (!journey.personalInsights.conversation_insights) {
+          journey.personalInsights.conversation_insights = [];
+        }
+        
+        // Add new insights
+        const newInsights = insights.filter(insight => 
+          !journey.personalInsights.conversation_insights.includes(insight)
+        );
+        
+        if (newInsights.length > 0) {
+          journey.personalInsights.conversation_insights = [
+            ...journey.personalInsights.conversation_insights,
+            ...newInsights
+          ];
+          
+          // Update the journey
+          await storage.updatePathfinderJourneyProgress(userId, {});
+          
+          // Add XP for extracting insights
+          await storage.updateUserXP(userId, 10 * newInsights.length);
+        }
+      }
+      
+      res.json({ insights });
+    } catch (error) {
+      console.error("[AGENT] Error extracting insights:", error);
+      res.status(500).json({ message: "Error extracting insights" });
     }
   });
   
