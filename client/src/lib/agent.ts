@@ -56,6 +56,8 @@ export interface AgentResponse {
   response: string;
   actions?: AgentAction[];
   insights?: string[];
+  conversationId?: number;
+  title?: string;
 }
 
 export interface AgentConversation {
@@ -88,7 +90,9 @@ export async function sendAgentMessage(
     return {
       response: data.message || data.response || "No response received",
       actions: data.actions || [],
-      insights: data.insights || []
+      insights: data.insights || [],
+      conversationId: data.conversationId || conversationId,
+      title: data.title
     };
   } catch (error) {
     console.error('Error sending message to agent:', error);
@@ -148,6 +152,22 @@ export async function extractInsightsFromConversation(conversationId: number): P
     return data.insights || [];
   } catch (error) {
     console.error('Error extracting insights:', error);
+    return [];
+  }
+}
+
+/**
+ * Manually trigger deep insight extraction from conversation
+ * This is especially useful when a conversation has reached a meaningful conclusion
+ * and you want to store the insights for long-term reference and growth tracking
+ */
+export async function triggerInsightExtraction(): Promise<string[]> {
+  try {
+    const response = await apiRequest('POST', '/api/agent/extract-insights');
+    const data = await response.json();
+    return data.insights || [];
+  } catch (error) {
+    console.error('Error triggering insight extraction:', error);
     return [];
   }
 }
