@@ -345,6 +345,17 @@ export class MemStorage implements IStorage {
     return user;
   }
   
+  async updateUser(userId: number, updates: Partial<User>): Promise<User> {
+    const user = await this.getUser(userId);
+    if (!user) throw new Error("User not found");
+    
+    // Apply all updates to user object
+    Object.assign(user, updates);
+    
+    this.users.set(userId, user);
+    return user;
+  }
+  
   // Pathfinder methods
   private ensureSuggestedPaths(paths: any): string[] | null {
     if (!paths) return null;

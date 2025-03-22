@@ -6,6 +6,7 @@ import { setupAuth } from "./auth";
 import multer from 'multer';
 import { promises as fs } from 'fs';
 import path from 'path';
+import Stripe from 'stripe';
 import { 
   getAIMentorResponse, 
   generateJournalPrompts, 
