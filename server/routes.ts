@@ -25,6 +25,7 @@ import {
   insertCommunityCommentSchema
 } from "@shared/schema";
 import { registerSubscriptionRoutes } from "./subscription-routes";
+import { mcpController, ActionContext } from "./mcp";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Authentication routes
@@ -1316,6 +1317,174 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Billing history error:", error);
       res.status(500).json({ message: "Error retrieving billing history" });
+    }
+  });
+
+  // MCP (Model-Controlled Process) routes
+  app.post("/api/mcp/course/search", checkAuth, async (req, res) => {
+    try {
+      const userId = req.user!.id;
+      const { query, platform, filters } = req.body;
+      
+      if (!query) {
+        return res.status(400).json({ message: "Search query is required" });
+      }
+      
+      const actionContext: ActionContext = {
+        userId,
+        preferences: { platform }
+      };
+      
+      const parameters = {
+        query,
+        platform: platform || 'all',
+        filters: filters || {}
+      };
+      
+      const result = await mcpController.executeAction(
+        'course',
+        'search',
+        actionContext,
+        parameters
+      );
+      
+      res.json(result);
+    } catch (error) {
+      console.error(error);
+      res.status(500).json({ message: "Error searching courses" });
+    }
+  });
+  
+  app.get("/api/mcp/course/:platform/:id", checkAuth, async (req, res) => {
+    try {
+      const userId = req.user!.id;
+      const { platform, id } = req.params;
+      
+      if (!platform || !id) {
+        return res.status(400).json({ message: "Platform and course ID are required" });
+      }
+      
+      const actionContext: ActionContext = {
+        userId
+      };
+      
+      const parameters = {
+        platform,
+        courseId: id
+      };
+      
+      const result = await mcpController.executeAction(
+        'course',
+        'details',
+        actionContext,
+        parameters
+      );
+      
+      res.json(result);
+    } catch (error) {
+      console.error(error);
+      res.status(500).json({ message: "Error retrieving course details" });
+    }
+  });
+  
+  app.post("/api/mcp/course/register", checkAuth, async (req, res) => {
+    try {
+      const userId = req.user!.id;
+      const { courseId, platform, authTokens } = req.body;
+      
+      if (!courseId || !platform) {
+        return res.status(400).json({ message: "Course ID and platform are required" });
+      }
+      
+      const actionContext: ActionContext = {
+        userId,
+        authTokens
+      };
+      
+      const parameters = {
+        courseId,
+        platform
+      };
+      
+      const result = await mcpController.executeAction(
+        'course',
+        'register',
+        actionContext,
+        parameters
+      );
+      
+      res.json(result);
+    } catch (error) {
+      console.error(error);
+      res.status(500).json({ message: "Error registering for course" });
+    }
+  });
+  
+  app.get("/api/mcp/course/progress/:platform/:id", checkAuth, async (req, res) => {
+    try {
+      const userId = req.user!.id;
+      const { platform, id } = req.params;
+      const { authTokens } = req.query;
+      
+      if (!platform || !id) {
+        return res.status(400).json({ message: "Platform and course ID are required" });
+      }
+      
+      const actionContext: ActionContext = {
+        userId,
+        authTokens: authTokens ? JSON.parse(authTokens as string) : undefined
+      };
+      
+      const parameters = {
+        courseId: id,
+        platform
+      };
+      
+      const result = await mcpController.executeAction(
+        'course',
+        'progress',
+        actionContext,
+        parameters
+      );
+      
+      res.json(result);
+    } catch (error) {
+      console.error(error);
+      res.status(500).json({ message: "Error retrieving course progress" });
+    }
+  });
+  
+  app.post("/api/mcp/course/complete", checkAuth, async (req, res) => {
+    try {
+      const userId = req.user!.id;
+      const { courseId, platform, completionData, authTokens } = req.body;
+      
+      if (!courseId || !platform) {
+        return res.status(400).json({ message: "Course ID and platform are required" });
+      }
+      
+      const actionContext: ActionContext = {
+        userId,
+        authTokens
+      };
+      
+      const parameters = {
+        courseId,
+        platform,
+        completionData
+      };
+      
+      const result = await mcpController.executeAction(
+        'course',
+        'complete',
+        actionContext,
+        parameters
+      );
+      
+      res.json(result);
+    } catch (error) {
+      console.error(error);
+      res.status(500).json({ message: "Error marking course as complete" });
     }
   });
 

@@ -8,6 +8,10 @@
 import { logger } from '../../logger';
 import { MCPResult } from '../index';
 import { storage } from '../../storage';
+import { InsertCourse, Course, InsertUserCourseRegistration } from '@shared/schema';
+import { courses, userCourseRegistrations } from '@shared/schema';
+import { db } from '../../db';
+import { eq, and } from 'drizzle-orm';
 
 // API keys for various platforms
 const API_KEYS = {
@@ -38,15 +42,19 @@ export interface CourseData {
 }
 
 // User course registration data
-export interface UserCourseRegistration {
+export interface UserCourseRegistrationData {
+  id?: number;
   userId: number;
-  courseId: string;
+  courseId: number;
   platform: CoursePlatform;
-  registeredAt: Date;
+  externalRegistrationId?: string;
   progress: number;
   completed: boolean;
+  registeredAt: Date;
   completedAt?: Date;
-  platformData?: any; // Platform-specific data
+  lastActivityAt?: Date;
+  metadata?: Record<string, any>;
+  certificateUrl?: string;
 }
 
 /**
@@ -80,7 +88,7 @@ export class CourseRegistrationService {
         try {
           const platformResults = await this.searchPlatform(p, query, filters);
           results.push(...platformResults);
-        } catch (err) {
+        } catch (err: any) {
           logger(`Error searching ${p}: ${err.message}`, 'warn');
           // Continue with other platforms if one fails
         }
@@ -91,7 +99,7 @@ export class CourseRegistrationService {
         message: `Found ${results.length} courses matching "${query}"`,
         data: results
       };
-    } catch (error) {
+    } catch (error: any) {
       logger(`Error searching courses: ${error.message}`, 'error');
       return {
         success: false,
@@ -111,6 +119,24 @@ export class CourseRegistrationService {
     try {
       logger(`Getting course details for ${courseId} on ${platform}`);
       
+      // First check if course exists in our database
+      const [existingCourse] = await db
+        .select()
+        .from(courses)
+        .where(and(
+          eq(courses.externalId, courseId),
+          eq(courses.platform, platform)
+        ));
+      
+      if (existingCourse) {
+        return {
+          success: true,
+          message: `Retrieved details for "${existingCourse.title}"`,
+          data: this.convertDbCourseToData(existingCourse)
+        };
+      }
+      
+      // If not found in database, fetch from external API
       let courseDetails: CourseData | null = null;
       
       // Get course details from the specific platform
@@ -139,12 +165,15 @@ export class CourseRegistrationService {
         };
       }
       
+      // Store course in our database for future reference
+      await this.saveCourseToDatabase(courseDetails);
+      
       return {
         success: true,
         message: `Retrieved details for "${courseDetails.title}"`,
         data: courseDetails
       };
-    } catch (error) {
+    } catch (error: any) {
       logger(`Error getting course details: ${error.message}`, 'error');
       return {
         success: false,
@@ -166,8 +195,31 @@ export class CourseRegistrationService {
     try {
       logger(`Registering user ${userId} for course ${courseId} on ${platform}`);
       
+      // Get course details first
+      const courseResult = await this.getCourseDetails(courseId, platform);
+      if (!courseResult.success) {
+        return courseResult;
+      }
+      
+      // Get the course from our database
+      const [dbCourse] = await db
+        .select()
+        .from(courses)
+        .where(and(
+          eq(courses.externalId, courseId),
+          eq(courses.platform, platform)
+        ));
+      
+      if (!dbCourse) {
+        return {
+          success: false,
+          message: 'Course not found in database',
+          error: 'COURSE_NOT_FOUND_LOCAL'
+        };
+      }
+      
       // Check if the user is already registered
-      const existingRegistration = await this.getUserCourseRegistration(userId, courseId, platform);
+      const existingRegistration = await this.getUserCourseRegistrationByExtId(userId, courseId, platform);
       
       if (existingRegistration) {
         return {
@@ -187,57 +239,59 @@ export class CourseRegistrationService {
         };
       }
       
-      // Get course details first
-      const courseResult = await this.getCourseDetails(courseId, platform);
-      if (!courseResult.success) {
-        return courseResult;
-      }
-      
       // Perform platform-specific registration
-      let platformRegistrationData = null;
+      let platformRegistrationData:any = null;
+      let externalRegistrationId:string|undefined = undefined;
       
       switch (platform) {
         case 'coursera':
           platformRegistrationData = await this.registerCourseraCourse(userId, courseId, authTokens?.coursera);
+          externalRegistrationId = platformRegistrationData?.enrollmentId;
           break;
         case 'udemy':
           platformRegistrationData = await this.registerUdemyCourse(userId, courseId, authTokens?.udemy);
+          externalRegistrationId = platformRegistrationData?.enrollmentId;
           break;
         case 'edx':
           platformRegistrationData = await this.registerEdxCourse(userId, courseId, authTokens?.edx);
+          externalRegistrationId = platformRegistrationData?.enrollmentId;
           break;
         case 'youtube':
           // YouTube doesn't require registration, just track it
           platformRegistrationData = { tracked: true };
+          externalRegistrationId = `youtube-${userId}-${courseId}-${Date.now()}`;
           break;
         default:
           // For platforms without integration, just track locally
           platformRegistrationData = { tracked: true };
+          externalRegistrationId = `other-${userId}-${courseId}-${Date.now()}`;
       }
       
-      // Record user registration
-      const registration: UserCourseRegistration = {
+      // Record user registration in database
+      const newRegistration: InsertUserCourseRegistration = {
         userId,
-        courseId,
+        courseId: dbCourse.id,
         platform,
-        registeredAt: new Date(),
+        externalRegistrationId,
         progress: 0,
         completed: false,
-        platformData: platformRegistrationData
+        metadata: platformRegistrationData
       };
       
-      // Store in database
-      await this.saveUserCourseRegistration(registration);
+      const [registration] = await db
+        .insert(userCourseRegistrations)
+        .values(newRegistration)
+        .returning();
       
       return {
         success: true,
-        message: `Successfully registered for ${courseResult.data.title}`,
+        message: `Successfully registered for ${dbCourse.title}`,
         data: {
           registration,
-          course: courseResult.data
+          course: dbCourse
         }
       };
-    } catch (error) {
+    } catch (error: any) {
       logger(`Error registering for course: ${error.message}`, 'error');
       return {
         success: false,
@@ -259,8 +313,25 @@ export class CourseRegistrationService {
     try {
       logger(`Getting progress for user ${userId}, course ${courseId} on ${platform}`);
       
+      // Get the course from our database
+      const [dbCourse] = await db
+        .select()
+        .from(courses)
+        .where(and(
+          eq(courses.externalId, courseId),
+          eq(courses.platform, platform)
+        ));
+      
+      if (!dbCourse) {
+        return {
+          success: false,
+          message: 'Course not found in database',
+          error: 'COURSE_NOT_FOUND_LOCAL'
+        };
+      }
+      
       // Check registration
-      const registration = await this.getUserCourseRegistration(userId, courseId, platform);
+      const registration = await this.getUserCourseRegistrationByExtId(userId, courseId, platform);
       
       if (!registration) {
         return {
@@ -279,13 +350,13 @@ export class CourseRegistrationService {
         switch (platform) {
           case 'coursera':
             platformProgressData = await this.getCourseraProgress(courseId, authTokens.coursera);
-            if (platformProgressData && platformProgressData.progress) {
+            if (platformProgressData && platformProgressData.progress !== undefined) {
               progress = platformProgressData.progress;
             }
             break;
           case 'udemy':
             platformProgressData = await this.getUdemyProgress(courseId, authTokens.udemy);
-            if (platformProgressData && platformProgressData.progress) {
+            if (platformProgressData && platformProgressData.progress !== undefined) {
               progress = platformProgressData.progress;
             }
             break;
@@ -294,31 +365,42 @@ export class CourseRegistrationService {
         
         // Update stored progress if changed
         if (progress !== registration.progress) {
-          registration.progress = progress;
-          await this.updateUserCourseRegistration(registration);
+          await db.update(userCourseRegistrations)
+            .set({ 
+              progress,
+              lastActivityAt: new Date()
+            })
+            .where(eq(userCourseRegistrations.id, registration.id));
         }
       }
       
       // Check if course is now complete
       if (progress >= 100 && !registration.completed) {
-        registration.completed = true;
-        registration.completedAt = new Date();
-        await this.updateUserCourseRegistration(registration);
+        await db.update(userCourseRegistrations)
+          .set({ 
+            progress: 100,
+            completed: true,
+            completedAt: new Date()
+          })
+          .where(eq(userCourseRegistrations.id, registration.id));
       }
+      
+      // Get updated registration
+      const [updatedRegistration] = await db
+        .select()
+        .from(userCourseRegistrations)
+        .where(eq(userCourseRegistrations.id, registration.id));
       
       return {
         success: true,
         message: `Course progress: ${progress}%`,
         data: {
-          courseId,
-          platform,
-          progress,
-          completed: registration.completed,
-          completedAt: registration.completedAt,
+          course: dbCourse,
+          registration: updatedRegistration,
           platformData: platformProgressData
         }
       };
-    } catch (error) {
+    } catch (error: any) {
       logger(`Error getting course progress: ${error.message}`, 'error');
       return {
         success: false,
@@ -341,8 +423,25 @@ export class CourseRegistrationService {
     try {
       logger(`Marking course ${courseId} as complete for user ${userId}`);
       
+      // Get the course from our database
+      const [dbCourse] = await db
+        .select()
+        .from(courses)
+        .where(and(
+          eq(courses.externalId, courseId),
+          eq(courses.platform, platform)
+        ));
+      
+      if (!dbCourse) {
+        return {
+          success: false,
+          message: 'Course not found in database',
+          error: 'COURSE_NOT_FOUND_LOCAL'
+        };
+      }
+      
       // Check registration
-      const registration = await this.getUserCourseRegistration(userId, courseId, platform);
+      const registration = await this.getUserCourseRegistrationByExtId(userId, courseId, platform);
       
       if (!registration) {
         return {
@@ -352,28 +451,42 @@ export class CourseRegistrationService {
         };
       }
       
-      // Update registration status
-      registration.completed = true;
-      registration.completedAt = new Date();
-      registration.progress = 100;
-      
-      // Store completion certificate or other data
+      // Update metadata if completion data is provided
+      let updatedMetadata = registration.metadata || {};
       if (completionData) {
-        registration.platformData = {
-          ...registration.platformData,
+        updatedMetadata = {
+          ...updatedMetadata,
           completion: completionData
         };
       }
       
       // Update in database
-      await this.updateUserCourseRegistration(registration);
+      await db.update(userCourseRegistrations)
+        .set({ 
+          progress: 100,
+          completed: true,
+          completedAt: new Date(),
+          lastActivityAt: new Date(),
+          metadata: updatedMetadata,
+          certificateUrl: completionData?.certificateUrl
+        })
+        .where(eq(userCourseRegistrations.id, registration.id));
+      
+      // Get updated registration
+      const [updatedRegistration] = await db
+        .select()
+        .from(userCourseRegistrations)
+        .where(eq(userCourseRegistrations.id, registration.id));
       
       return {
         success: true,
         message: 'Course marked as complete',
-        data: registration
+        data: {
+          course: dbCourse,
+          registration: updatedRegistration
+        }
       };
-    } catch (error) {
+    } catch (error: any) {
       logger(`Error marking course complete: ${error.message}`, 'error');
       return {
         success: false,
@@ -381,6 +494,72 @@ export class CourseRegistrationService {
         error: error.message
       };
     }
+  }
+  
+  /**
+   * Converts a database course to CourseData format
+   */
+  private convertDbCourseToData(dbCourse: Course): CourseData {
+    return {
+      id: dbCourse.externalId,
+      platform: dbCourse.platform as CoursePlatform,
+      title: dbCourse.title,
+      description: dbCourse.description,
+      instructor: dbCourse.instructor || 'Unknown Instructor',
+      url: dbCourse.url,
+      imageUrl: dbCourse.imageUrl || undefined,
+      duration: dbCourse.duration || undefined,
+      level: dbCourse.level as 'beginner' | 'intermediate' | 'advanced' | 'all' || undefined,
+      topics: dbCourse.topics || [],
+      rating: dbCourse.rating || undefined,
+      price: dbCourse.price || undefined,
+      free: dbCourse.free || false,
+      certificate: dbCourse.certificate || false
+    };
+  }
+  
+  /**
+   * Save a course to the database
+   */
+  private async saveCourseToDatabase(courseData: CourseData): Promise<Course> {
+    // Check if course already exists
+    const [existingCourse] = await db
+      .select()
+      .from(courses)
+      .where(and(
+        eq(courses.externalId, courseData.id),
+        eq(courses.platform, courseData.platform)
+      ));
+    
+    if (existingCourse) {
+      return existingCourse;
+    }
+    
+    // Insert new course
+    const courseToInsert: InsertCourse = {
+      externalId: courseData.id,
+      platform: courseData.platform,
+      title: courseData.title,
+      description: courseData.description,
+      instructor: courseData.instructor,
+      url: courseData.url,
+      imageUrl: courseData.imageUrl,
+      duration: courseData.duration,
+      level: courseData.level,
+      topics: courseData.topics || [],
+      rating: courseData.rating ? Math.round(courseData.rating * 10) : null, // Store as integer (x10)
+      price: courseData.price,
+      free: courseData.free || false,
+      certificate: courseData.certificate || false,
+      metadata: {} // Empty metadata
+    };
+    
+    const [newCourse] = await db
+      .insert(courses)
+      .values(courseToInsert)
+      .returning();
+    
+    return newCourse;
   }
   
   /*
@@ -444,7 +623,7 @@ export class CourseRegistrationService {
     
     return {
       enrolled: true,
-      enrollmentId: `${userId}-${courseId}-${Date.now()}`,
+      enrollmentId: `coursera-${userId}-${courseId}-${Date.now()}`,
       timestamp: new Date().toISOString()
     };
   }
@@ -495,7 +674,7 @@ export class CourseRegistrationService {
     
     return {
       enrolled: true,
-      enrollmentId: `udemy-${userId}-${courseId}`,
+      enrollmentId: `udemy-${userId}-${courseId}-${Date.now()}`,
       timestamp: new Date().toISOString()
     };
   }
@@ -546,7 +725,7 @@ export class CourseRegistrationService {
     
     return {
       enrolled: true,
-      enrollmentId: `edx-${userId}-${courseId}`,
+      enrollmentId: `edx-${userId}-${courseId}-${Date.now()}`,
       timestamp: new Date().toISOString()
     };
   }
@@ -571,65 +750,41 @@ export class CourseRegistrationService {
     };
   }
   
-  /*
-   * Database/Storage methods
+  /**
+   * Get user course registration by external ID
    */
-  
-  // Get user course registration
-  private async getUserCourseRegistration(
+  private async getUserCourseRegistrationByExtId(
     userId: number,
-    courseId: string,
+    externalCourseId: string,
     platform: CoursePlatform
-  ): Promise<UserCourseRegistration | null> {
+  ): Promise<UserCourseRegistrationData | null> {
     try {
-      // TODO: Implement database storage
-      logger(`[SIMULATION] Getting registration for user ${userId}, course ${courseId}`);
+      // First get the course ID from our database
+      const [dbCourse] = await db
+        .select()
+        .from(courses)
+        .where(and(
+          eq(courses.externalId, externalCourseId),
+          eq(courses.platform, platform)
+        ));
       
-      // For now, just check our in-memory store
-      return null; // Not registered yet
-    } catch (error) {
+      if (!dbCourse) {
+        return null;
+      }
+      
+      // Then get the registration
+      const [registration] = await db
+        .select()
+        .from(userCourseRegistrations)
+        .where(and(
+          eq(userCourseRegistrations.userId, userId),
+          eq(userCourseRegistrations.courseId, dbCourse.id)
+        ));
+      
+      return registration || null;
+    } catch (error: any) {
       logger(`Error getting user course registration: ${error.message}`, 'error');
       return null;
-    }
-  }
-  
-  // Save user course registration
-  private async saveUserCourseRegistration(
-    registration: UserCourseRegistration
-  ): Promise<void> {
-    try {
-      // TODO: Implement database storage
-      logger(`[SIMULATION] Saving registration for user ${registration.userId}, course ${registration.courseId}`);
-      
-      // In a real implementation, save to database
-      // For example:
-      // await db.insert(userCourses).values(registration);
-    } catch (error) {
-      logger(`Error saving user course registration: ${error.message}`, 'error');
-      throw error;
-    }
-  }
-  
-  // Update user course registration
-  private async updateUserCourseRegistration(
-    registration: UserCourseRegistration
-  ): Promise<void> {
-    try {
-      // TODO: Implement database storage
-      logger(`[SIMULATION] Updating registration for user ${registration.userId}, course ${registration.courseId}`);
-      
-      // In a real implementation, update in database
-      // For example:
-      // await db.update(userCourses)
-      //   .set(registration)
-      //   .where(
-      //     eq(userCourses.userId, registration.userId),
-      //     eq(userCourses.courseId, registration.courseId),
-      //     eq(userCourses.platform, registration.platform)
-      //   );
-    } catch (error) {
-      logger(`Error updating user course registration: ${error.message}`, 'error');
-      throw error;
     }
   }
   
@@ -671,7 +826,7 @@ export class CourseRegistrationService {
   }
   
   private getRelevantTitle(platform: CoursePlatform, query: string): string {
-    const titles = {
+    const titles: Record<CoursePlatform | 'other', string[]> = {
       coursera: [
         `Introduction to ${query}`,
         `Advanced ${query} Specialization`,
