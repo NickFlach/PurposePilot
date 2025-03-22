@@ -24,6 +24,7 @@ export interface IStorage {
   getUserByUsername(username: string): Promise<User | undefined>;
   getUserByEmail(email: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
+  updateUser(userId: number, updates: Partial<User>): Promise<User>;
   updateUserXP(userId: number, xpAmount: number): Promise<User>;
   updateUserJourneyStage(userId: number, stage: string): Promise<User>;
   

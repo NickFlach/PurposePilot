@@ -6,7 +6,6 @@ import { setupAuth } from "./auth";
 import multer from 'multer';
 import { promises as fs } from 'fs';
 import path from 'path';
-import Stripe from 'stripe';
 import { 
   getAIMentorResponse, 
   generateJournalPrompts, 
@@ -24,6 +23,7 @@ import {
   insertCommunityPostSchema,
   insertCommunityCommentSchema
 } from "@shared/schema";
+import { registerSubscriptionRoutes } from "./subscription-routes";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Authentication routes
@@ -1318,6 +1318,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Register subscription routes
+  registerSubscriptionRoutes(app);
+  
   const httpServer = createServer(app);
 
   return httpServer;

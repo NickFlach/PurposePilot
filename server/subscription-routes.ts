@@ -184,11 +184,65 @@ export function registerSubscriptionRoutes(app: any) {
     }
   });
 
-  // Get current subscription (mocked)
-  app.get("/api/subscription/current", checkAuth, (req: Request, res: Response) => {
-    // Return mock subscription data
-    // In a real implementation, this would check the database
-    res.json({ subscription: null });
+  // Get current subscription with trial information
+  app.get("/api/subscription/current", checkAuth, async (req: Request, res: Response) => {
+    try {
+      const userId = req.user!.id;
+      const user = await storage.getUser(userId);
+      
+      if (!user) {
+        return res.status(404).json({ message: "User not found" });
+      }
+      
+      // Check if the user is on a trial
+      const now = new Date();
+      const isOnTrial = user.subscriptionTier === 'basic' && 
+                        user.subscriptionExpiresAt && 
+                        user.subscriptionExpiresAt > now;
+      
+      // Format response based on subscription status
+      let subscription = null;
+      
+      if (user.subscriptionTier !== 'free') {
+        subscription = {
+          id: 0, // We don't have a real subscription record yet
+          planId: user.subscriptionTier === 'basic' ? 1 : 
+                 user.subscriptionTier === 'mentor' ? 2 : 
+                 user.subscriptionTier === 'premium' ? 3 : 0,
+          status: user.subscriptionStatus || (isOnTrial ? 'trial' : 'inactive'),
+          currentPeriodStart: new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000), // 7 days ago
+          currentPeriodEnd: user.subscriptionExpiresAt || now,
+          cancelAtPeriodEnd: false,
+          plan: {
+            id: user.subscriptionTier === 'basic' ? 1 : 
+                user.subscriptionTier === 'mentor' ? 2 : 
+                user.subscriptionTier === 'premium' ? 3 : 0,
+            displayName: user.subscriptionTier === 'basic' ? 'Basic Plan' : 
+                        user.subscriptionTier === 'mentor' ? 'AI Mentor Plan' : 
+                        user.subscriptionTier === 'premium' ? 'Premium Plan' : 'Free Plan',
+            name: user.subscriptionTier,
+            description: isOnTrial ? 'Free trial' : 'Subscription plan',
+            price: user.subscriptionTier === 'basic' ? 299 : 
+                  user.subscriptionTier === 'mentor' ? 1299 : 
+                  user.subscriptionTier === 'premium' ? 3299 : 0,
+            features: [],
+            tier: user.subscriptionTier,
+            active: true
+          },
+          trialEndDate: isOnTrial ? user.subscriptionExpiresAt : null
+        };
+      }
+      
+      res.json({ 
+        subscription,
+        userTier: user.subscriptionTier,
+        isOnTrial,
+        trialEndDate: isOnTrial ? user.subscriptionExpiresAt : null
+      });
+    } catch (error) {
+      console.error("Error retrieving subscription information:", error);
+      res.status(500).json({ message: "Failed to retrieve subscription information" });
+    }
   });
 
   // Simplified customer portal endpoint
@@ -213,6 +267,83 @@ export function registerSubscriptionRoutes(app: any) {
     } catch (error: any) {
       console.error("Customer portal error:", error);
       res.status(500).json({ message: "Error creating customer portal session" });
+    }
+  });
+
+  // Start a one-week free trial for the Basic plan
+  app.post("/api/subscription/start-trial", checkAuth, async (req: Request, res: Response) => {
+    try {
+      const userId = req.user!.id;
+      const user = await storage.getUser(userId);
+      
+      if (!user) {
+        return res.status(404).json({ message: "User not found" });
+      }
+      
+      // Check if user already had a trial
+      if (user.subscriptionTier !== 'free') {
+        return res.status(400).json({ 
+          message: "Trial unavailable. User already has or had a subscription." 
+        });
+      }
+      
+      // Set trial expiration to 7 days from now
+      const trialEndDate = new Date();
+      trialEndDate.setDate(trialEndDate.getDate() + 7);
+      
+      // Update user with Basic plan trial
+      await storage.updateUser(userId, {
+        subscriptionTier: 'basic',
+        subscriptionStatus: 'trial',
+        subscriptionExpiresAt: trialEndDate
+      });
+      
+      res.json({
+        success: true,
+        trialEndDate,
+        message: "Your 7-day free trial of the Basic Plan has started!"
+      });
+    } catch (error) {
+      console.error("Error starting trial:", error);
+      res.status(500).json({ message: "Error starting trial" });
+    }
+  });
+  
+  // Check if trial is about to expire
+  app.get("/api/subscription/trial-status", checkAuth, async (req: Request, res: Response) => {
+    try {
+      const userId = req.user!.id;
+      const user = await storage.getUser(userId);
+      
+      if (!user) {
+        return res.status(404).json({ message: "User not found" });
+      }
+      
+      const now = new Date();
+      const isOnTrial = user.subscriptionTier === 'basic' && 
+                        user.subscriptionStatus === 'trial' &&
+                        user.subscriptionExpiresAt && 
+                        user.subscriptionExpiresAt > now;
+      
+      // Calculate days left in trial
+      let daysLeft = 0;
+      if (isOnTrial && user.subscriptionExpiresAt) {
+        const msPerDay = 1000 * 60 * 60 * 24;
+        daysLeft = Math.ceil((user.subscriptionExpiresAt.getTime() - now.getTime()) / msPerDay);
+      }
+      
+      // Determine if trial is about to expire (3 days or less)
+      const isExpiringSoon = isOnTrial && daysLeft <= 3;
+      
+      res.json({
+        isOnTrial,
+        daysLeft,
+        isExpiringSoon,
+        trialEndDate: user.subscriptionExpiresAt
+      });
+    } catch (error) {
+      console.error("Error checking trial status:", error);
+      res.status(500).json({ message: "Error checking trial status" });
     }
   });
 
