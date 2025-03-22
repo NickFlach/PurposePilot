@@ -1232,6 +1232,66 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.status(500).json({ message: "Error canceling subscription" });
     }
   });
+  
+  // Create a Stripe Customer Portal session for subscription management
+  app.post("/api/subscription/customer-portal", checkAuth, async (req, res) => {
+    try {
+      const userId = req.user!.id;
+      const user = await storage.getUser(userId);
+      
+      if (!user || !user.stripeCustomerId) {
+        return res.status(404).json({ message: "No customer record found" });
+      }
+      
+      // Create a billing portal session
+      const session = await stripe.billingPortal.sessions.create({
+        customer: user.stripeCustomerId,
+        return_url: `${req.headers.origin}/subscription`,
+      });
+      
+      // Return the URL of the portal
+      res.json({ url: session.url });
+    } catch (error) {
+      console.error("Customer portal session error:", error);
+      res.status(500).json({ message: "Error creating customer portal session" });
+    }
+  });
+  
+  // Get user's billing history
+  app.get("/api/subscription/billing-history", checkAuth, async (req, res) => {
+    try {
+      const userId = req.user!.id;
+      const user = await storage.getUser(userId);
+      
+      if (!user || !user.stripeCustomerId) {
+        return res.status(404).json({ message: "No customer record found" });
+      }
+      
+      // Get invoices from Stripe
+      const invoices = await stripe.invoices.list({
+        customer: user.stripeCustomerId,
+        limit: 10,
+      });
+      
+      // Format the response
+      const billingHistory = invoices.data.map(invoice => ({
+        id: invoice.id,
+        amountPaid: invoice.amount_paid / 100, // Convert from cents to dollars
+        currency: invoice.currency,
+        status: invoice.status,
+        created: new Date(invoice.created * 1000), // Convert from unix timestamp
+        periodStart: new Date(invoice.period_start * 1000),
+        periodEnd: new Date(invoice.period_end * 1000),
+        receiptUrl: invoice.hosted_invoice_url,
+        pdfUrl: invoice.invoice_pdf,
+      }));
+      
+      res.json({ billingHistory });
+    } catch (error) {
+      console.error("Billing history error:", error);
+      res.status(500).json({ message: "Error retrieving billing history" });
+    }
+  });
 
   const httpServer = createServer(app);
 

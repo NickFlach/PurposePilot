@@ -13,6 +13,7 @@ import { OnboardingGuide } from '@/components/subscription/onboarding-guide';
 import { PlanFeatures } from '@/components/subscription/plan-features';
 import { FAQSection } from '@/components/subscription/faq-section';
 import { PlanDetailsModal } from '@/components/subscription/plan-details-modal';
+import { BillingHistory } from '@/components/subscription/billing-history';
 
 interface SubscriptionPlan {
   id: number;
@@ -124,6 +125,30 @@ export default function SubscriptionPage() {
         description: "There was a problem canceling your subscription. Please try again.",
         variant: "destructive"
       });
+    }
+  };
+  
+  const handleManageSubscription = async () => {
+    try {
+      setLoadingPlanId(-1); // Use -1 as loading indicator for manage subscription
+      
+      const response = await apiRequest('POST', '/api/subscription/customer-portal', {});
+      const data = await response.json();
+      
+      if (data.url) {
+        window.location.href = data.url;
+      } else {
+        throw new Error('No portal URL returned');
+      }
+    } catch (error) {
+      console.error('Management portal error:', error);
+      toast({
+        title: "Portal access failed",
+        description: "There was a problem accessing the subscription management portal. Please try again.",
+        variant: "destructive"
+      });
+    } finally {
+      setLoadingPlanId(null);
     }
   };
 
@@ -250,11 +275,30 @@ export default function SubscriptionPage() {
               <p><strong>Plan:</strong> {currentSubscription.plan?.displayName}</p>
               <p><strong>Renews:</strong> {new Date(currentSubscription.currentPeriodEnd).toLocaleDateString()}</p>
             </div>
-            {currentSubscription.status === 'active' && (
-              <Button variant="outline" onClick={handleCancelSubscription}>
-                Cancel Subscription
+            <div className="flex gap-3">
+              {currentSubscription.status === 'active' && (
+                <Button variant="outline" onClick={handleCancelSubscription}>
+                  Cancel Subscription
+                </Button>
+              )}
+              <Button 
+                variant="default" 
+                onClick={handleManageSubscription}
+                disabled={loadingPlanId === -1}
+              >
+                {loadingPlanId === -1 ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                    Opening Portal...
+                  </>
+                ) : (
+                  "Manage Subscription"
+                )}
               </Button>
-            )}
+            </div>
+            
+            {/* Billing History Component */}
+            <BillingHistory />
           </div>
         </div>
       )}
