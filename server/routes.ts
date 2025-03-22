@@ -16,7 +16,8 @@ import {
 } from "./openai";
 import {
   processAgentRequest,
-  extractInsightsFromConversation
+  extractInsightsFromConversation,
+  generateConversationTitle
 } from "./agent";
 import { 
   insertPathfinderResultSchema, 

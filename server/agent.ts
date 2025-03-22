@@ -616,6 +616,8 @@ async function getUserJourney(userId: number) {
   }
 }
 
+
+
 // Helper function to extract actionable insights from user conversations
 export async function extractInsightsFromConversation(
   userId: number,
@@ -718,33 +720,36 @@ export async function generateConversationTitle(
       return "New Conversation";
     }
     
-    // Create a summary of the conversation content
-    const conversationSample = messages
-      .slice(0, Math.min(5, messages.length))
-      .map(m => m.content)
-      .join("\n");
-    
-    const prompt = [
-      { 
-        role: "system" as OpenAIRole, 
-        content: "Generate a short, descriptive title (maximum 6 words) for this conversation based on its content. The title should capture the main topic or theme."
-      },
-      { role: "user" as OpenAIRole, content: conversationSample }
-    ];
-    
-    // Call OpenAI API
+    // Get only the first few messages to determine the topic
+    const relevantMessages = messages.slice(0, Math.min(3, messages.length))
+      .filter(m => m.role === 'user' || m.role === 'assistant')
+      .map(m => `${m.role}: ${m.content.substring(0, 100)}${m.content.length > 100 ? '...' : ''}`)
+      .join('\n');
+      
     const response = await openai.chat.completions.create({
-      model: "gpt-4o", // the newest OpenAI model is "gpt-4o" which was released May 13, 2024
-      messages: prompt,
-      temperature: 0.7,
-      max_tokens: 25,
+      model: "gpt-4o", // the newest OpenAI model is "gpt-4o" which was released May 13, 2024. do not change this unless explicitly requested by the user
+      messages: [
+        {
+          role: "system",
+          content: "Generate a short, descriptive title (maximum 6 words) that captures the essence of this conversation. The title should be concise and descriptive without being too generic."
+        },
+        {
+          role: "user", 
+          content: `Here's the start of a conversation:\n\n${relevantMessages}\n\nCreate a short, descriptive title for this conversation.`
+        }
+      ],
+      max_tokens: 20
     });
     
-    const title = response.choices[0].message.content?.trim() || "Conversation";
+    let title = response.choices[0].message.content?.trim() || "New Conversation";
+    
+    // Remove quotes if present
+    title = title.replace(/^["']|["']$/g, '');
+    
     return title;
   } catch (error) {
     console.error("Error generating conversation title:", error);
-    return "Conversation with Aletheia";
+    return "Conversation " + new Date().toLocaleDateString();
   }
 }
 
