@@ -4,7 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import Sidebar from "@/components/layout/sidebar";
 import AgentChat from "@/components/agent/agent-chat";
-import { Loader2, Brain, Target, BookOpen, Lightbulb } from "lucide-react";
+import { Loader2, Brain, Target, BookOpen, Lightbulb, Globe, CalendarDays } from "lucide-react";
 import { 
   fetchGoals, 
   fetchResources, 
@@ -13,7 +13,11 @@ import {
   fetchInsights,
   completeGoal,
   completeResource,
-  completeExercise
+  completeExercise,
+  fetchExternalResources,
+  fetchEvents,
+  completeExternalResource,
+  updateEventStatus
 } from "@/lib/agent";
 import { useQuery } from "@tanstack/react-query";
 import { queryClient } from "@/lib/queryClient";
@@ -62,6 +66,22 @@ export default function AgentPage() {
     queryFn: fetchInsights
   });
   
+  const { 
+    data: externalResources, 
+    isLoading: isLoadingExternalResources 
+  } = useQuery({
+    queryKey: ['/api/agent/external-resources'],
+    queryFn: fetchExternalResources
+  });
+  
+  const { 
+    data: events, 
+    isLoading: isLoadingEvents 
+  } = useQuery({
+    queryKey: ['/api/agent/events'],
+    queryFn: fetchEvents
+  });
+  
   const { toast } = useToast();
 
   return (
@@ -85,6 +105,8 @@ export default function AgentPage() {
                 <TabsTrigger value="reflections">Reflections</TabsTrigger>
                 <TabsTrigger value="exercises">Exercises</TabsTrigger>
                 <TabsTrigger value="insights">Insights</TabsTrigger>
+                <TabsTrigger value="externalResources">External Resources</TabsTrigger>
+                <TabsTrigger value="events">Events</TabsTrigger>
               </TabsList>
               
               <TabsContent value="chat" className="space-y-4">

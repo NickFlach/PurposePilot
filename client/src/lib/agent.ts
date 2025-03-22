@@ -41,6 +41,37 @@ export interface ExerciseAction {
   completed: boolean;
 }
 
+export interface ExternalResourceAction {
+  id?: number;
+  title: string;
+  url: string;
+  type: string;      // article, course, video, book, podcast, etc.
+  provider: string;  // Coursera, Udemy, YouTube, Medium, etc.
+  topic: string;
+  difficulty: string;
+  format: string;
+  expectedTimeMinutes: number;
+  recommendedAt: string;
+  completed: boolean;
+  description?: string;
+}
+
+export interface EventRegistrationAction {
+  id?: number;
+  title: string;
+  url: string;
+  type: string;      // meetup, workshop, bootcamp, conference, etc.
+  topic: string;
+  startDate: string;
+  endDate?: string;
+  location: string;  // physical location or "online"
+  organizer: string; // Meetup.com, Eventbrite, General Assembly, etc.
+  cost: string;
+  recommendedAt: string;
+  registrationStatus: string; // recommended, registered, attending
+  description?: string;
+}
+
 export interface AgentAction {
   name: string;
   description: string;
@@ -343,7 +374,7 @@ export async function completeExercise(
  * Function to request the agent to generate new content based on user context
  */
 export async function generateAgentContent(
-  contentType: 'goals' | 'resources' | 'exercises' | 'reflections',
+  contentType: 'goals' | 'resources' | 'exercises' | 'reflections' | 'externalResources' | 'events',
   prompt?: string
 ): Promise<boolean> {
   try {
@@ -355,6 +386,81 @@ export async function generateAgentContent(
     return result.success;
   } catch (error) {
     console.error(`Error generating ${contentType}:`, error);
+    return false;
+  }
+}
+
+/**
+ * Function to fetch external learning resources recommended by the agent
+ * These are resources from platforms like Coursera, Udemy, YouTube, Medium, etc.
+ */
+export async function fetchExternalResources(): Promise<ExternalResourceAction[]> {
+  try {
+    const response = await apiRequest('GET', '/api/agent/external-resources');
+    const data = await response.json();
+    return data.resources || [];
+  } catch (error) {
+    console.error('Error fetching external resources:', error);
+    return [];
+  }
+}
+
+/**
+ * Function to mark an external resource as complete
+ */
+export async function completeExternalResource(
+  resourceId: number | string, 
+  type: string,
+  title: string
+): Promise<boolean> {
+  try {
+    const response = await apiRequest('POST', '/api/agent/external-resources/complete', { 
+      id: resourceId,
+      resourceType: type, 
+      title
+    });
+    const result = await response.json();
+    return result.success;
+  } catch (error) {
+    console.error('Error completing external resource:', error);
+    return false;
+  }
+}
+
+/**
+ * Function to fetch events recommended by the agent
+ * These are events like meetups, workshops, bootcamps, conferences, etc.
+ */
+export async function fetchEvents(): Promise<EventRegistrationAction[]> {
+  try {
+    const response = await apiRequest('GET', '/api/agent/events');
+    const data = await response.json();
+    return data.events || [];
+  } catch (error) {
+    console.error('Error fetching events:', error);
+    return [];
+  }
+}
+
+/**
+ * Function to update event registration status
+ * Status can be "recommended", "registered", or "attending"
+ */
+export async function updateEventStatus(
+  eventId: number | string,
+  status: string,
+  title: string
+): Promise<boolean> {
+  try {
+    const response = await apiRequest('POST', '/api/agent/events/status', {
+      id: eventId,
+      status,
+      title
+    });
+    const result = await response.json();
+    return result.success;
+  } catch (error) {
+    console.error('Error updating event status:', error);
     return false;
   }
 }
