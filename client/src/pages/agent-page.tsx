@@ -381,6 +381,197 @@ export default function AgentPage() {
                   </CardContent>
                 </Card>
               </TabsContent>
+              
+              <TabsContent value="externalResources" className="space-y-4">
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                      <Globe className="h-5 w-5" />
+                      External Learning Resources
+                    </CardTitle>
+                    <CardDescription>
+                      Curated learning opportunities from around the web
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    {isLoadingExternalResources ? (
+                      <div className="flex items-center justify-center p-8">
+                        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                      </div>
+                    ) : externalResources && externalResources.length > 0 ? (
+                      <ul className="space-y-4">
+                        {externalResources.map((resource, index) => (
+                          <li key={index} className="border rounded-md p-4">
+                            <div className="flex justify-between items-start">
+                              <div className="space-y-2 flex-1 mr-4">
+                                <h3 className="font-medium text-lg">{resource.title}</h3>
+                                <p className="text-sm">{resource.description}</p>
+                                <div className="flex flex-wrap gap-2 text-xs">
+                                  <span className="px-2 py-1 bg-primary/10 rounded-full">{resource.type}</span>
+                                  <span className="px-2 py-1 bg-primary/10 rounded-full">{resource.provider}</span>
+                                  <span className="px-2 py-1 bg-primary/10 rounded-full">{resource.format}</span>
+                                  <span className="px-2 py-1 bg-primary/10 rounded-full">{resource.difficulty}</span>
+                                  <span className="px-2 py-1 bg-primary/10 rounded-full">{resource.expectedTimeMinutes} min</span>
+                                </div>
+                                {resource.url && (
+                                  <a 
+                                    href={resource.url} 
+                                    target="_blank" 
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center text-sm text-primary hover:underline mt-2"
+                                  >
+                                    Visit Resource <BookOpen className="ml-1 h-4 w-4" />
+                                  </a>
+                                )}
+                              </div>
+                              <Button 
+                                variant={resource.completed ? "outline" : "default"} 
+                                size="sm"
+                                disabled={resource.completed}
+                                onClick={() => {
+                                  if (!resource.completed) {
+                                    completeExternalResource(resource.id || 0)
+                                      .then(() => {
+                                        queryClient.invalidateQueries({ queryKey: ['/api/agent/external-resources'] });
+                                        toast({
+                                          title: "Resource completed",
+                                          description: "Great job completing this external resource!",
+                                        });
+                                      })
+                                      .catch(error => {
+                                        toast({
+                                          title: "Error",
+                                          description: "Failed to mark resource as complete.",
+                                          variant: "destructive",
+                                        });
+                                      });
+                                  }
+                                }}
+                              >
+                                {resource.completed ? "Completed" : "Mark Complete"}
+                              </Button>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <div className="text-center py-8 text-muted-foreground">
+                        <p>No external resources yet. Chat with the agent to discover learning resources tailored to your interests and goals.</p>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              </TabsContent>
+              
+              <TabsContent value="events" className="space-y-4">
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                      <CalendarDays className="h-5 w-5" />
+                      Events & Meetups
+                    </CardTitle>
+                    <CardDescription>
+                      Opportunities to learn, network, and grow in-person or online
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    {isLoadingEvents ? (
+                      <div className="flex items-center justify-center p-8">
+                        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                      </div>
+                    ) : events && events.length > 0 ? (
+                      <ul className="space-y-4">
+                        {events.map((event, index) => (
+                          <li key={index} className="border rounded-md p-4">
+                            <div className="flex justify-between items-start">
+                              <div className="space-y-2 flex-1 mr-4">
+                                <h3 className="font-medium text-lg">{event.title}</h3>
+                                <p className="text-sm">{event.description}</p>
+                                <div className="grid grid-cols-2 gap-2 text-sm">
+                                  <p className="text-muted-foreground">Type: <span className="text-foreground">{event.type}</span></p>
+                                  <p className="text-muted-foreground">Organizer: <span className="text-foreground">{event.organizer}</span></p>
+                                  <p className="text-muted-foreground">Date: <span className="text-foreground">{new Date(event.startDate).toLocaleDateString()}</span></p>
+                                  <p className="text-muted-foreground">Location: <span className="text-foreground">{event.location}</span></p>
+                                  <p className="text-muted-foreground">Cost: <span className="text-foreground">{event.cost}</span></p>
+                                  <p className="text-muted-foreground">Status: <span className="text-foreground">{event.registrationStatus}</span></p>
+                                </div>
+                                {event.url && (
+                                  <a 
+                                    href={event.url} 
+                                    target="_blank" 
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center text-sm text-primary hover:underline mt-2"
+                                  >
+                                    Event Details <CalendarDays className="ml-1 h-4 w-4" />
+                                  </a>
+                                )}
+                              </div>
+                              <div className="flex flex-col gap-2">
+                                <Button 
+                                  variant={event.registrationStatus !== "recommended" ? "outline" : "default"}
+                                  size="sm"
+                                  disabled={event.registrationStatus !== "recommended"}
+                                  onClick={() => {
+                                    if (event.registrationStatus === "recommended") {
+                                      updateEventStatus(event.id || 0, "registered")
+                                        .then(() => {
+                                          queryClient.invalidateQueries({ queryKey: ['/api/agent/events'] });
+                                          toast({
+                                            title: "Registration updated",
+                                            description: "You've registered for this event!",
+                                          });
+                                        })
+                                        .catch(error => {
+                                          toast({
+                                            title: "Error",
+                                            description: "Failed to update registration status.",
+                                            variant: "destructive",
+                                          });
+                                        });
+                                    }
+                                  }}
+                                >
+                                  {event.registrationStatus === "recommended" ? "Register" : "Registered"}
+                                </Button>
+                                
+                                {event.registrationStatus === "registered" && (
+                                  <Button 
+                                    variant="outline" 
+                                    size="sm"
+                                    onClick={() => {
+                                      updateEventStatus(event.id || 0, "attending")
+                                        .then(() => {
+                                          queryClient.invalidateQueries({ queryKey: ['/api/agent/events'] });
+                                          toast({
+                                            title: "Attendance confirmed",
+                                            description: "You've confirmed your attendance for this event!",
+                                          });
+                                        })
+                                        .catch(error => {
+                                          toast({
+                                            title: "Error",
+                                            description: "Failed to update attendance status.",
+                                            variant: "destructive",
+                                          });
+                                        });
+                                    }}
+                                  >
+                                    {event.registrationStatus === "attending" ? "Attending" : "Confirm Attendance"}
+                                  </Button>
+                                )}
+                              </div>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <div className="text-center py-8 text-muted-foreground">
+                        <p>No event recommendations yet. Chat with the agent to discover relevant meetups, workshops, and conferences.</p>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              </TabsContent>
             </Tabs>
           </div>
         </main>

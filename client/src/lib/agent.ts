@@ -308,13 +308,11 @@ export async function createGoal(goalData: Omit<GoalAction, 'createdAt' | 'compl
  * Function to mark a goal as complete
  */
 export async function completeGoal(
-  goalId: number | string, 
   category: string, 
   goal: string
 ): Promise<boolean> {
   try {
     const response = await apiRequest('POST', '/api/agent/goals/complete', { 
-      id: goalId,
       category, 
       goal 
     });
@@ -330,13 +328,11 @@ export async function completeGoal(
  * Function to mark a resource as complete
  */
 export async function completeResource(
-  resourceId: number | string, 
   category: string, 
   focus: string
 ): Promise<boolean> {
   try {
     const response = await apiRequest('POST', '/api/agent/resources/complete', { 
-      id: resourceId,
       category, 
       focus 
     });
@@ -352,13 +348,11 @@ export async function completeResource(
  * Function to mark an exercise as complete
  */
 export async function completeExercise(
-  exerciseId: number | string, 
   type: string, 
   instructions: string
 ): Promise<boolean> {
   try {
     const response = await apiRequest('POST', '/api/agent/exercises/complete', { 
-      id: exerciseId,
       exerciseType: type, 
       instructions 
     });
@@ -409,15 +403,11 @@ export async function fetchExternalResources(): Promise<ExternalResourceAction[]
  * Function to mark an external resource as complete
  */
 export async function completeExternalResource(
-  resourceId: number | string, 
-  type: string,
-  title: string
+  resourceId: number | string
 ): Promise<boolean> {
   try {
     const response = await apiRequest('POST', '/api/agent/external-resources/complete', { 
-      id: resourceId,
-      resourceType: type, 
-      title
+      id: resourceId
     });
     const result = await response.json();
     return result.success;
@@ -448,14 +438,12 @@ export async function fetchEvents(): Promise<EventRegistrationAction[]> {
  */
 export async function updateEventStatus(
   eventId: number | string,
-  status: string,
-  title: string
+  status: string
 ): Promise<boolean> {
   try {
     const response = await apiRequest('POST', '/api/agent/events/status', {
       id: eventId,
-      status,
-      title
+      status
     });
     const result = await response.json();
     return result.success;
