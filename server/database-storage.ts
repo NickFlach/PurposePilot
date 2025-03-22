@@ -156,6 +156,20 @@ export class DatabaseStorage implements IStorage {
     return result[0];
   }
   
+  async updateUser(userId: number, updates: Partial<User>): Promise<User> {
+    const result = await db
+      .update(users)
+      .set(updates)
+      .where(eq(users.id, userId))
+      .returning();
+    
+    if (result.length === 0) {
+      throw new Error(`User with ID ${userId} not found`);
+    }
+    
+    return result[0];
+  }
+  
   // Pathfinder results methods
   async createPathfinderResult(insertResult: InsertPathfinderResult): Promise<PathfinderResult> {
     // Create a properly typed value for insertion
