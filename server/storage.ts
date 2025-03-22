@@ -840,7 +840,7 @@ export class MemStorage implements IStorage {
     const existingConversation = await this.getAiConversationByUserId(insertConversation.userId);
     
     // Ensure messages are properly typed as an array
-    let messages: { role: string; content: string }[] = [];
+    let messages: { role: string; content: string; timestamp?: string }[] = [];
     if (insertConversation.messages && Array.isArray(insertConversation.messages)) {
       messages = [...insertConversation.messages];
     }
@@ -848,6 +848,9 @@ export class MemStorage implements IStorage {
     if (existingConversation) {
       existingConversation.messages = messages;
       existingConversation.updatedAt = new Date();
+      if (insertConversation.title) {
+        existingConversation.title = insertConversation.title;
+      }
       this.aiConversations.set(existingConversation.id, existingConversation);
       return existingConversation;
     } else {
@@ -857,6 +860,7 @@ export class MemStorage implements IStorage {
         ...insertConversation,
         id,
         messages,
+        title: insertConversation.title || "New Conversation",
         createdAt: now,
         updatedAt: now
       };

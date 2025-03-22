@@ -139,7 +139,8 @@ export const insertJournalEntrySchema = createInsertSchema(journalEntries)
 export const aiConversations = pgTable("ai_conversations", {
   id: serial("id").primaryKey(),
   userId: integer("user_id").notNull().references(() => users.id),
-  messages: json("messages").$type<{ role: string; content: string }[]>().notNull(),
+  title: text("title").default("New Conversation"),
+  messages: json("messages").$type<{ role: string; content: string; timestamp?: string }[]>().notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });

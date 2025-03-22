@@ -536,8 +536,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Update conversation in storage
       await storage.createOrUpdateAiConversation({
         userId,
-        messages: JSON.stringify(updatedMessages),
-        lastMessageAt: new Date(),
+        messages: updatedMessages,
         title,
         ...(conversation?.id ? { id: conversation.id } : {})
       });
@@ -848,17 +847,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ message: "No conversation history found" });
       }
       
-      let messages;
-      if (typeof conversation.messages === 'string') {
-        try {
-          messages = JSON.parse(conversation.messages);
-        } catch (err) {
-          console.error("[AGENT] Error parsing messages:", err);
-          return res.status(400).json({ message: "Error parsing conversation history" });
-        }
-      } else {
-        messages = conversation.messages;
-      }
+      // Get messages from conversation
+      const messages = conversation.messages;
       
       // Need at least a few messages for meaningful insights
       if (messages.length < 4) {
