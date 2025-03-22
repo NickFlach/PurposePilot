@@ -46,16 +46,58 @@ export default function SubscriptionPage() {
   const [activePlanTab, setActivePlanTab] = useState<string>('all');
   const plansRef = useRef<HTMLDivElement>(null);
 
-  // Fetch subscription plans
-  const { data: plansData, isLoading: plansLoading } = useQuery({
-    queryKey: ['/api/subscription/plans'],
-    queryFn: async () => {
-      const res = await fetch('/api/subscription/plans');
-      if (!res.ok) throw new Error('Failed to fetch subscription plans');
-      const data = await res.json();
-      return data.plans as SubscriptionPlan[];
+  // Use hardcoded subscription plans instead of fetching from API
+  const [plansData, setPlansData] = useState<SubscriptionPlan[]>([
+    {
+      id: 1,
+      displayName: 'Basic Plan',
+      name: 'basic',
+      description: 'Essential tools for personal growth',
+      price: 299, // $2.99 in cents
+      features: [
+        'Personal growth tracking',
+        'Daily reflection prompts',
+        'Basic community access',
+        'Weekly progress insights'
+      ],
+      tier: 'basic',
+      active: true
+    },
+    {
+      id: 2,
+      displayName: 'AI Mentor Plan',
+      name: 'mentor',
+      description: 'Personalized AI guidance for your journey',
+      price: 1299, // $12.99 in cents
+      features: [
+        'Everything in Basic',
+        'Unlimited AI mentor sessions',
+        'Personalized growth recommendations',
+        'Advanced insight tracking',
+        'Full community access'
+      ],
+      tier: 'mentor',
+      active: true
+    },
+    {
+      id: 3,
+      displayName: 'Premium Plan',
+      name: 'premium',
+      description: 'Complete experience with advanced growth tools',
+      price: 3299, // $32.99 in cents
+      features: [
+        'Everything in AI Mentor',
+        'Priority support',
+        'Agent-powered personalized actions',
+        'Advanced analytics dashboard',
+        'Goal achievement forecasting',
+        'Exclusive workshop access'
+      ],
+      tier: 'premium',
+      active: true
     }
-  });
+  ]);
+  const plansLoading = false;
 
   // Fetch current subscription
   const { data: currentSubscriptionData, isLoading: subscriptionLoading } = useQuery({
