@@ -165,6 +165,12 @@ async function identifyAndPerformActions(
           case "schedule":
             result = await performScheduleAction(user.id, action.description, action.details);
             break;
+          case "externalResource":
+            result = await performExternalResourceAction(user.id, action.description, action.details);
+            break;
+          case "eventRegistration":
+            result = await performEventRegistrationAction(user.id, action.description, action.details);
+            break;
         }
 
         actions.push({
@@ -309,6 +315,290 @@ async function performScheduleAction(userId: number, description: string, detail
       message: "Failed to create schedule",
       error: error instanceof Error ? error.message : "Unknown error",
     };
+  }
+}
+
+// Implementation for external learning resources
+async function performExternalResourceAction(userId: number, description: string, details: any): Promise<AgentAction["result"]> {
+  try {
+    // Get the user's context to better personalize recommendations
+    const user = await storage.getUser(userId);
+    if (!user) {
+      throw new Error("User not found");
+    }
+    
+    const userContext = await contextProvider.getUserContext(userId);
+    
+    // Parse the resource details
+    const {
+      resourceType = "article", // Default to article if not specified
+      topic,
+      difficulty = "intermediate",
+      url,
+      provider,
+      format = "text",
+      expectedTimeMinutes
+    } = details;
+    
+    // Here we would integrate with external APIs like Coursera, Udemy, YouTube, or Medium
+    // to find relevant resources based on the user's interests and goals
+    
+    // Example structure for a learning resource
+    const resource = {
+      id: Date.now(), // This would be the ID from the external API
+      title: description,
+      url: url || generatePlaceholderUrl(resourceType, topic, provider),
+      type: resourceType,
+      provider: provider || determineBestProvider(resourceType, topic),
+      topic,
+      difficulty,
+      format,
+      expectedTimeMinutes: expectedTimeMinutes || estimateTime(resourceType, format),
+      recommendedAt: new Date().toISOString(),
+      userId
+    };
+    
+    // In a real implementation, we would save this recommendation to the database
+    // For now we're just returning it
+    
+    return {
+      success: true,
+      message: `Found ${resourceType} about ${topic}: "${description}"`,
+      data: resource
+    };
+  } catch (error) {
+    return {
+      success: false,
+      message: "Failed to find external learning resource",
+      error: error instanceof Error ? error.message : "Unknown error",
+    };
+  }
+}
+
+// Implementation for event registration (meetups, bootcamps, workshops)
+async function performEventRegistrationAction(userId: number, description: string, details: any): Promise<AgentAction["result"]> {
+  try {
+    // Get the user's context to better personalize event recommendations
+    const user = await storage.getUser(userId);
+    if (!user) {
+      throw new Error("User not found");
+    }
+    
+    const userContext = await contextProvider.getUserContext(userId);
+    
+    // Parse the event details
+    const {
+      eventType = "meetup", // meetup, workshop, bootcamp, conference, etc.
+      topic,
+      startDate,
+      endDate,
+      location, // Can be physical location or "online"
+      organizer,
+      cost,
+      url
+    } = details;
+    
+    // In a real implementation, we would integrate with APIs like Meetup.com, Eventbrite, etc.
+    // to find and register for events
+    
+    // Example structure for an event
+    const event = {
+      id: Date.now(), // This would be the ID from the external API
+      title: description,
+      url: url || generatePlaceholderEventUrl(eventType, topic, organizer),
+      type: eventType,
+      topic,
+      startDate: startDate || new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(), // Default to a week from now
+      endDate: endDate,
+      location: location || "online",
+      organizer: organizer || determineBestEventOrganizer(eventType, topic),
+      cost: cost || "free",
+      recommendedAt: new Date().toISOString(),
+      registrationStatus: "recommended", // Options: recommended, registered, attending
+      userId
+    };
+    
+    // In a real implementation, we would save this recommendation to the database
+    // or even initiate the registration process for the user if they have a premium account
+    
+    return {
+      success: true,
+      message: `Found ${eventType} about ${topic}: "${description}"`,
+      data: event
+    };
+  } catch (error) {
+    return {
+      success: false,
+      message: "Failed to find or register for event",
+      error: error instanceof Error ? error.message : "Unknown error",
+    };
+  }
+}
+
+// Helper functions for the external resource and event actions
+
+// Generate a placeholder URL for testing purposes
+function generatePlaceholderUrl(resourceType: string, topic: string, provider?: string): string {
+  const baseUrl = provider 
+    ? getProviderBaseUrl(provider) 
+    : getDefaultProviderForType(resourceType);
+  
+  return `${baseUrl}/learn/${encodeURIComponent(topic.toLowerCase().replace(/\s+/g, '-'))}`;
+}
+
+// Generate a placeholder event URL for testing purposes
+function generatePlaceholderEventUrl(eventType: string, topic: string, organizer?: string): string {
+  const baseUrl = organizer 
+    ? getOrganizerBaseUrl(organizer) 
+    : getDefaultOrganizerForType(eventType);
+  
+  return `${baseUrl}/events/${encodeURIComponent(topic.toLowerCase().replace(/\s+/g, '-'))}`;
+}
+
+// Determine the best provider based on resource type and topic
+function determineBestProvider(resourceType: string, topic: string): string {
+  switch (resourceType.toLowerCase()) {
+    case 'course':
+      // Different topics might be better suited to different platforms
+      if (topic.toLowerCase().includes('programming') || 
+          topic.toLowerCase().includes('coding') || 
+          topic.toLowerCase().includes('computer science')) {
+        return 'Coursera';
+      } else if (topic.toLowerCase().includes('business') || 
+                topic.toLowerCase().includes('marketing') || 
+                topic.toLowerCase().includes('management')) {
+        return 'Udemy';
+      } else {
+        return 'edX';
+      }
+    case 'video':
+      return 'YouTube';
+    case 'article':
+      return 'Medium';
+    case 'book':
+      return 'Amazon';
+    case 'podcast':
+      return 'Spotify';
+    default:
+      return 'Google';
+  }
+}
+
+// Determine the best event organizer based on event type and topic
+function determineBestEventOrganizer(eventType: string, topic: string): string {
+  switch (eventType.toLowerCase()) {
+    case 'meetup':
+      return 'Meetup.com';
+    case 'workshop':
+      return 'Eventbrite';
+    case 'bootcamp':
+      // Different topics might be suited to different bootcamp providers
+      if (topic.toLowerCase().includes('programming') || 
+          topic.toLowerCase().includes('coding')) {
+        return 'General Assembly';
+      } else if (topic.toLowerCase().includes('data')) {
+        return 'DataCamp';
+      } else {
+        return 'Udacity';
+      }
+    case 'conference':
+      return 'Conference Finder';
+    default:
+      return 'Eventbrite';
+  }
+}
+
+// Get the base URL for a provider
+function getProviderBaseUrl(provider: string): string {
+  switch (provider.toLowerCase()) {
+    case 'coursera':
+      return 'https://www.coursera.org';
+    case 'udemy':
+      return 'https://www.udemy.com';
+    case 'edx':
+      return 'https://www.edx.org';
+    case 'youtube':
+      return 'https://www.youtube.com';
+    case 'medium':
+      return 'https://medium.com';
+    case 'amazon':
+      return 'https://www.amazon.com';
+    case 'spotify':
+      return 'https://open.spotify.com';
+    default:
+      return 'https://www.google.com';
+  }
+}
+
+// Get the base URL for an event organizer
+function getOrganizerBaseUrl(organizer: string): string {
+  switch (organizer.toLowerCase()) {
+    case 'meetup.com':
+      return 'https://www.meetup.com';
+    case 'eventbrite':
+      return 'https://www.eventbrite.com';
+    case 'general assembly':
+      return 'https://generalassemb.ly';
+    case 'datacamp':
+      return 'https://www.datacamp.com';
+    case 'udacity':
+      return 'https://www.udacity.com';
+    case 'conference finder':
+      return 'https://www.conference-finder.com';
+    default:
+      return 'https://www.eventbrite.com';
+  }
+}
+
+// Estimate the time needed for a resource based on type and format
+function estimateTime(resourceType: string, format: string): number {
+  switch (resourceType.toLowerCase()) {
+    case 'course':
+      return 2400; // 40 hours
+    case 'video':
+      return format === 'tutorial' ? 45 : 15;
+    case 'article':
+      return 15;
+    case 'book':
+      return 720; // 12 hours
+    case 'podcast':
+      return 45;
+    default:
+      return 30;
+  }
+}
+
+// Get default provider for a resource type
+function getDefaultProviderForType(resourceType: string): string {
+  switch (resourceType.toLowerCase()) {
+    case 'course':
+      return 'https://www.coursera.org';
+    case 'video':
+      return 'https://www.youtube.com';
+    case 'article':
+      return 'https://medium.com';
+    case 'book':
+      return 'https://www.amazon.com';
+    case 'podcast':
+      return 'https://open.spotify.com';
+    default:
+      return 'https://www.google.com';
+  }
+}
+
+// Get default organizer for an event type
+function getDefaultOrganizerForType(eventType: string): string {
+  switch (eventType.toLowerCase()) {
+    case 'meetup':
+      return 'https://www.meetup.com';
+    case 'workshop':
+      return 'https://www.eventbrite.com';
+    case 'bootcamp':
+      return 'https://generalassemb.ly';
+    case 'conference':
+      return 'https://www.conference-finder.com';
+    default:
+      return 'https://www.eventbrite.com';
   }
 }
 
@@ -526,10 +816,19 @@ ${recentAchievements ? `- Recent Achievements: ${recentAchievements}` : ''}
 
 CAPABILITIES BASED ON SUBSCRIPTION:
 ${context.user.subscriptionTier === 'premium' ? 
-  '- As a Premium subscriber, you can perform actions on their behalf including creating goals, recommending tailored resources, and generating personalized exercises.' :
+  `- As a Premium subscriber, you can perform actions on their behalf including:
+  - Creating personalized goals and growth plans
+  - Recommending tailored learning resources from external platforms (courses, articles, videos)
+  - Finding relevant events, workshops and meetups that match their interests
+  - Generating customized exercises and reflection prompts
+  - Tracking progress and suggesting adjustments to their growth journey` :
   context.user.subscriptionTier === 'mentor' ? 
-  '- As an AI Mentor subscriber, you provide guidance and reflective support, but don\'t take actions on their behalf.' :
-  '- As a Basic member, you offer general guidance and support with core features.'}
+  `- As an AI Mentor subscriber, you can:
+  - Provide detailed guidance and reflective support
+  - Suggest external learning resources when explicitly asked
+  - Recommend local events and meetups when relevant
+  - But you don't take actions on their behalf without explicit confirmation` :
+  `- As a Basic member, you offer general guidance and support with core features. You can mention external resources when directly asked but don't proactively recommend them.`}
 
 YOUR MISSION:
 Help ${context.user.displayName} achieve meaningful personal growth by providing customized guidance, challenges, and support based on their unique needs and context.`;
