@@ -421,20 +421,27 @@ export class DatabaseStorage implements IStorage {
     // Check if user already has a conversation
     const existingConversation = await this.getAiConversationByUserId(insertConversation.userId);
     
-    // Explicitly cast messages to the correct type
-    const typedMessages: { role: string; content: string }[] = 
+    // Explicitly cast messages to the correct type with timestamp support
+    const typedMessages: { role: string; content: string; timestamp?: string }[] = 
       Array.isArray(insertConversation.messages) 
         ? [...insertConversation.messages] // Create a new array to ensure proper typing
         : [];
     
     if (existingConversation) {
       // Update existing conversation
+      const updateData: any = { 
+        messages: typedMessages as any, // Type cast to avoid error
+        updatedAt: new Date() 
+      };
+      
+      // Add title if provided
+      if (insertConversation.title) {
+        updateData.title = insertConversation.title;
+      }
+      
       const result = await db
         .update(aiConversations)
-        .set({ 
-          messages: typedMessages as any, // Type cast to avoid error
-          updatedAt: new Date() 
-        })
+        .set(updateData)
         .where(eq(aiConversations.id, existingConversation.id))
         .returning();
       
@@ -443,7 +450,8 @@ export class DatabaseStorage implements IStorage {
       // Create new conversation with properly typed data
       const insertData = {
         userId: insertConversation.userId,
-        messages: typedMessages as any // Type cast to avoid error
+        messages: typedMessages as any, // Type cast to avoid error
+        title: insertConversation.title || "New Conversation"
       };
       
       const result = await db
