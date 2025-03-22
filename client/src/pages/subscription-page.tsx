@@ -341,7 +341,7 @@ export default function SubscriptionPage() {
               </CardTitle>
               <CardDescription>{plan.description}</CardDescription>
               <div className="mt-2">
-                <span className="text-3xl font-bold">${plan.price}</span>
+                <span className="text-3xl font-bold">${(plan.price / 100).toFixed(2)}</span>
                 <span className="text-muted-foreground ml-1">/month</span>
               </div>
             </CardHeader>

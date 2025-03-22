@@ -944,6 +944,73 @@ export class MemStorage implements IStorage {
   }
 
   async getSubscriptionPlans(): Promise<SubscriptionPlan[]> {
+    // Return mock subscription plans if the Map is empty
+    if (this.subscriptionPlans.size === 0) {
+      const mockPlans: SubscriptionPlan[] = [
+        {
+          id: 1,
+          name: 'basic',
+          displayName: 'Basic Plan',
+          description: 'Essential tools for personal growth',
+          price: 299, // $2.99 in cents
+          features: [
+            'Personal growth tracking',
+            'Daily reflection prompts',
+            'Basic community access',
+            'Weekly progress insights'
+          ],
+          tier: 'basic',
+          active: true,
+          createdAt: new Date(),
+          updatedAt: new Date()
+        },
+        {
+          id: 2,
+          name: 'mentor',
+          displayName: 'AI Mentor Plan',
+          description: 'Personalized AI guidance for your journey',
+          price: 1299, // $12.99 in cents
+          features: [
+            'Everything in Basic',
+            'Unlimited AI mentor sessions',
+            'Personalized growth recommendations',
+            'Advanced insight tracking',
+            'Full community access'
+          ],
+          tier: 'mentor',
+          active: true,
+          createdAt: new Date(),
+          updatedAt: new Date()
+        },
+        {
+          id: 3,
+          name: 'premium',
+          displayName: 'Premium Plan',
+          description: 'Complete experience with advanced growth tools',
+          price: 3299, // $32.99 in cents
+          features: [
+            'Everything in AI Mentor',
+            'Priority support',
+            'Agent-powered personalized actions',
+            'Advanced analytics dashboard',
+            'Goal achievement forecasting',
+            'Exclusive workshop access'
+          ],
+          tier: 'premium',
+          active: true,
+          createdAt: new Date(),
+          updatedAt: new Date()
+        }
+      ];
+      
+      // Store the mock plans
+      mockPlans.forEach(plan => {
+        this.subscriptionPlans.set(plan.id, plan);
+      });
+      
+      return mockPlans;
+    }
+    
     return Array.from(this.subscriptionPlans.values()).filter(plan => plan.active);
   }
 
