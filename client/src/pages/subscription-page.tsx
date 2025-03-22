@@ -193,6 +193,46 @@ export default function SubscriptionPage() {
       setLoadingPlanId(null);
     }
   };
+  
+  const handleStartTrial = async () => {
+    if (!user) {
+      toast({
+        title: "Authentication required",
+        description: "Please log in to start a free trial",
+        variant: "destructive"
+      });
+      return;
+    }
+
+    try {
+      setLoadingPlanId(1); // Basic plan ID for trial
+      
+      const response = await apiRequest('POST', '/api/subscription/start-trial', {});
+      const data = await response.json();
+      
+      if (data.success) {
+        toast({
+          title: "Trial started!",
+          description: "Your 7-day free trial of the Basic plan has started. Enjoy!",
+          variant: "default"
+        });
+        
+        // Refetch current subscription
+        queryClient.invalidateQueries({ queryKey: ['/api/subscription/current'] });
+      } else {
+        throw new Error(data.message || 'Failed to start trial');
+      }
+    } catch (error) {
+      console.error('Trial start error:', error);
+      toast({
+        title: "Trial activation failed",
+        description: error instanceof Error ? error.message : "There was a problem starting your free trial. Please try again.",
+        variant: "destructive"
+      });
+    } finally {
+      setLoadingPlanId(null);
+    }
+  };
 
   const handlePlanSelect = (tier: string) => {
     setActivePlanTab(tier);
@@ -292,6 +332,46 @@ export default function SubscriptionPage() {
         </div>
       )}
 
+      {/* Free Trial Banner */}
+      {!currentSubscription && (
+        <div className="mb-12 max-w-2xl mx-auto">
+          <div className="bg-primary/10 border border-primary/30 rounded-lg p-6 shadow-sm">
+            <h2 className="text-2xl font-semibold mb-2">Try Project Aletheia For Free!</h2>
+            <div className="mb-4">
+              <p className="text-muted-foreground">
+                Start your 7-day free trial of the Basic Plan today. No credit card required!
+              </p>
+              <ul className="mt-4 space-y-2">
+                <li className="flex items-center">
+                  <Check className="h-4 w-4 text-primary mr-2" /> Personal growth tracking
+                </li>
+                <li className="flex items-center">
+                  <Check className="h-4 w-4 text-primary mr-2" /> Daily reflection prompts
+                </li>
+                <li className="flex items-center">
+                  <Check className="h-4 w-4 text-primary mr-2" /> Basic community access
+                </li>
+              </ul>
+            </div>
+            <Button 
+              variant="default" 
+              className="w-full md:w-auto"
+              onClick={handleStartTrial}
+              disabled={loadingPlanId === 1}
+            >
+              {loadingPlanId === 1 ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                  Starting Trial...
+                </>
+              ) : (
+                "Start Your Free Trial"
+              )}
+            </Button>
+          </div>
+        </div>
+      )}
+
       {/* Current subscription status */}
       {currentSubscription && (
         <div className="mb-12 max-w-2xl mx-auto">
@@ -374,6 +454,11 @@ export default function SubscriptionPage() {
                 Popular
               </div>
             )}
+            {plan.tier === 'basic' && (
+              <div className="absolute top-0 right-0 bg-green-600 text-white py-1 px-3 transform rotate-45 translate.x-[25%] translate-y-[25%] origin-bottom-left">
+                Free Trial
+              </div>
+            )}
             <CardHeader>
               <CardTitle className="flex items-center justify-between">
                 {plan.displayName}
@@ -406,10 +491,25 @@ export default function SubscriptionPage() {
                 />
               </div>
             </CardContent>
-            <CardFooter>
+            <CardFooter className={plan.tier === 'basic' ? 'flex flex-col gap-2' : ''}>
+              {plan.tier === 'basic' && !isPlanActive(plan.id) && !currentSubscription && (
+                <Button 
+                  className="w-full" 
+                  variant="default"
+                  disabled={loadingPlanId !== null}
+                  onClick={handleStartTrial}
+                >
+                  {loadingPlanId === plan.id ? (
+                    <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                  ) : (
+                    'Start Free Trial'
+                  )}
+                </Button>
+              )}
+              
               <Button 
                 className="w-full" 
-                variant={plan.tier === 'premium' ? 'default' : 'outline'}
+                variant={plan.tier === 'premium' ? 'default' : (plan.tier === 'basic' && !currentSubscription ? 'outline' : 'outline')}
                 disabled={loadingPlanId !== null || isPlanActive(plan.id)}
                 onClick={() => handleSubscribe(plan.id)}
               >
