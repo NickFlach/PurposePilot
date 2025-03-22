@@ -203,6 +203,48 @@ export const userSubscriptions = pgTable("user_subscriptions", {
 
 export const insertUserSubscriptionSchema = createInsertSchema(userSubscriptions)
   .omit({ id: true, createdAt: true, updatedAt: true });
+  
+export const courses = pgTable("courses", {
+  id: serial("id").primaryKey(),
+  externalId: text("external_id").notNull(), // ID from the external platform
+  platform: text("platform").notNull(), // 'coursera', 'udemy', 'edx', 'youtube', etc.
+  title: text("title").notNull(),
+  description: text("description").notNull(),
+  instructor: text("instructor"),
+  url: text("url").notNull(),
+  imageUrl: text("image_url"),
+  duration: text("duration"),
+  level: text("level"), // 'beginner', 'intermediate', 'advanced', 'all'
+  topics: json("topics").$type<string[]>(),
+  rating: integer("rating"),
+  price: text("price"),
+  free: boolean("free").default(false),
+  certificate: boolean("certificate").default(false),
+  metadata: json("metadata").$type<Record<string, any>>().default({}),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const insertCourseSchema = createInsertSchema(courses)
+  .omit({ id: true, createdAt: true, updatedAt: true });
+  
+export const userCourseRegistrations = pgTable("user_course_registrations", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").notNull().references(() => users.id),
+  courseId: integer("course_id").notNull().references(() => courses.id),
+  platform: text("platform").notNull(), // Denormalized for easier queries
+  externalRegistrationId: text("external_registration_id"),
+  progress: integer("progress").default(0).notNull(), // 0-100%
+  completed: boolean("completed").default(false).notNull(),
+  registeredAt: timestamp("registered_at").defaultNow().notNull(),
+  completedAt: timestamp("completed_at"),
+  lastActivityAt: timestamp("last_activity_at"),
+  metadata: json("metadata").$type<Record<string, any>>().default({}),
+  certificateUrl: text("certificate_url"),
+});
+
+export const insertUserCourseRegistrationSchema = createInsertSchema(userCourseRegistrations)
+  .omit({ id: true, registeredAt: true, lastActivityAt: true, completedAt: true });
 
 // Define types based on schemas
 export type User = typeof users.$inferSelect;
@@ -243,3 +285,9 @@ export type InsertSubscriptionPlan = z.infer<typeof insertSubscriptionPlanSchema
 
 export type UserSubscription = typeof userSubscriptions.$inferSelect;
 export type InsertUserSubscription = z.infer<typeof insertUserSubscriptionSchema>;
+
+export type Course = typeof courses.$inferSelect;
+export type InsertCourse = z.infer<typeof insertCourseSchema>;
+
+export type UserCourseRegistration = typeof userCourseRegistrations.$inferSelect;
+export type InsertUserCourseRegistration = z.infer<typeof insertUserCourseRegistrationSchema>;
