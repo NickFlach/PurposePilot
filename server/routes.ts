@@ -1037,12 +1037,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Initialize Stripe
   let stripe: Stripe | null = null;
-  if (!process.env.STRIPE_SECRET_KEY) {
-    console.error("Missing STRIPE_SECRET_KEY environment variable");
-  } else {
-    stripe = new Stripe(process.env.STRIPE_SECRET_KEY, {
-      apiVersion: "2023-10-16",
-    });
+  try {
+    if (!process.env.STRIPE_SECRET_KEY) {
+      console.error("Missing STRIPE_SECRET_KEY environment variable");
+    } else {
+      stripe = new Stripe(process.env.STRIPE_SECRET_KEY, {
+        apiVersion: "2023-10-16",
+      });
+      console.log("Stripe initialized successfully");
+    }
+  } catch (error) {
+    console.error("Error initializing Stripe:", error);
   }
 
   // Subscription Plan routes
