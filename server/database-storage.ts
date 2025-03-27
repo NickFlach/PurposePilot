@@ -12,6 +12,8 @@ import {
   AiConversation, InsertAiConversation, aiConversations,
   CommunityPost, InsertCommunityPost, communityPosts,
   CommunityComment, InsertCommunityComment, communityComments,
+  SubscriptionPlan, InsertSubscriptionPlan, subscriptionPlans,
+  UserSubscription, InsertUserSubscription, userSubscriptions,
 } from "@shared/schema";
 import { IStorage } from "./storage";
 import { pool, db } from "./db";
@@ -573,5 +575,162 @@ export class DatabaseStorage implements IStorage {
     }
     
     return results;
+  }
+  
+  // Subscription Plan methods
+  async createSubscriptionPlan(plan: InsertSubscriptionPlan): Promise<SubscriptionPlan> {
+    const result = await db
+      .insert(subscriptionPlans)
+      .values(plan)
+      .returning();
+    
+    return result[0];
+  }
+  
+  async getSubscriptionPlans(): Promise<SubscriptionPlan[]> {
+    return db
+      .select()
+      .from(subscriptionPlans)
+      .where(eq(subscriptionPlans.active, true));
+  }
+  
+  async getSubscriptionPlanById(id: number): Promise<SubscriptionPlan | undefined> {
+    const result = await db
+      .select()
+      .from(subscriptionPlans)
+      .where(eq(subscriptionPlans.id, id));
+    
+    return result[0];
+  }
+  
+  async getSubscriptionPlanByTier(tier: string): Promise<SubscriptionPlan | undefined> {
+    const result = await db
+      .select()
+      .from(subscriptionPlans)
+      .where(and(
+        eq(subscriptionPlans.tier, tier),
+        eq(subscriptionPlans.active, true)
+      ));
+    
+    return result[0];
+  }
+  
+  // User Subscription methods
+  async createUserSubscription(subscription: InsertUserSubscription): Promise<UserSubscription> {
+    const result = await db
+      .insert(userSubscriptions)
+      .values(subscription)
+      .returning();
+    
+    // Update the user's subscription tier
+    const plan = await this.getSubscriptionPlanById(subscription.planId);
+    if (plan) {
+      const user = await this.getUser(subscription.userId);
+      if (user) {
+        await db
+          .update(users)
+          .set({
+            subscriptionTier: plan.tier,
+            subscriptionStatus: 'active',
+            subscriptionExpiresAt: subscription.currentPeriodEnd
+          })
+          .where(eq(users.id, subscription.userId));
+      }
+    }
+    
+    return result[0];
+  }
+  
+  async getUserSubscriptionByUserId(userId: number): Promise<UserSubscription | undefined> {
+    const result = await db
+      .select()
+      .from(userSubscriptions)
+      .where(and(
+        eq(userSubscriptions.userId, userId),
+        eq(userSubscriptions.status, 'active')
+      ));
+    
+    return result[0];
+  }
+  
+  async updateUserSubscriptionStatus(id: number, status: string): Promise<UserSubscription> {
+    const subscription = await db
+      .select()
+      .from(userSubscriptions)
+      .where(eq(userSubscriptions.id, id));
+    
+    if (subscription.length === 0) {
+      throw new Error(`Subscription with ID ${id} not found`);
+    }
+    
+    const result = await db
+      .update(userSubscriptions)
+      .set({
+        status: status,
+        updatedAt: new Date()
+      })
+      .where(eq(userSubscriptions.id, id))
+      .returning();
+    
+    // Update the user's subscription status
+    if (result[0]) {
+      await db
+        .update(users)
+        .set({
+          subscriptionStatus: status,
+          subscriptionTier: status !== 'active' ? 'free' : undefined
+        })
+        .where(eq(users.id, result[0].userId));
+    }
+    
+    return result[0];
+  }
+  
+  async updateStripeSubscriptionId(userId: number, stripeSubscriptionId: string): Promise<UserSubscription> {
+    const subscription = await db
+      .select()
+      .from(userSubscriptions)
+      .where(and(
+        eq(userSubscriptions.userId, userId),
+        eq(userSubscriptions.status, 'active')
+      ));
+    
+    if (subscription.length === 0) {
+      throw new Error(`Active subscription not found for user ${userId}`);
+    }
+    
+    const result = await db
+      .update(userSubscriptions)
+      .set({
+        stripeSubscriptionId: stripeSubscriptionId,
+        updatedAt: new Date()
+      })
+      .where(eq(userSubscriptions.id, subscription[0].id))
+      .returning();
+    
+    return result[0];
+  }
+  
+  // Stripe methods
+  async updateUserStripeInfo(userId: number, stripeCustomerId: string, stripeSubscriptionId?: string): Promise<User> {
+    const updateData: Partial<User> = {
+      stripeCustomerId: stripeCustomerId
+    };
+    
+    if (stripeSubscriptionId) {
+      updateData.stripeSubscriptionId = stripeSubscriptionId;
+    }
+    
+    const result = await db
+      .update(users)
+      .set(updateData)
+      .where(eq(users.id, userId))
+      .returning();
+    
+    if (result.length === 0) {
+      throw new Error(`User with ID ${userId} not found`);
+    }
+    
+    return result[0];
   }
 }
