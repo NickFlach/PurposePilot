@@ -138,7 +138,7 @@ function AuthProvider({ children }: { children: ReactNode }) {
 
         return await res.json();
       } catch (error: any) {
-        console.error("Login error:", error);
+        console.error("Authentication error occurred");
         throw error;
       }
     },
@@ -150,7 +150,7 @@ function AuthProvider({ children }: { children: ReactNode }) {
       });
     },
     onError: (error: Error) => {
-      console.error("Login error in mutation:", error);
+      console.error("Login failed");
       
       // Fire a custom event that the auth page can listen for
       window.dispatchEvent(new CustomEvent('auth:login-error', { 
@@ -172,22 +172,19 @@ function AuthProvider({ children }: { children: ReactNode }) {
   } = useMutation({
     mutationFn: async (userData: RegisterData): Promise<UserData> => {
       try {
-        console.log("Starting registration API call...");
         // Remove confirmPassword before sending to API
         const { confirmPassword, ...registerData }: { confirmPassword: string, [key: string]: any } = userData;
 
-        console.log("Sending registration data to server:", registerData);
+        // Don't log registration data with sensitive information
         const response = await fetch("/api/register", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(registerData),
           credentials: "include",
         });
-        console.log("Registration API response received, status:", response.status);
 
         if (!response.ok) {
           const errorText = await response.text();
-          console.log("Registration error response:", errorText);
           let errorMessage = "Registration failed";
 
           try {
@@ -196,7 +193,6 @@ function AuthProvider({ children }: { children: ReactNode }) {
               errorMessage = errorData.message;
             }
           } catch (e) {
-            console.error("Error parsing JSON error response:", e);
             // If JSON parsing fails, use the raw error text
             if (errorText) errorMessage = errorText;
           }
@@ -204,12 +200,10 @@ function AuthProvider({ children }: { children: ReactNode }) {
           throw new Error(errorMessage);
         }
 
-        console.log("Registration successful, parsing response...");
         const responseData = await response.json();
-        console.log("Registration complete, user data:", responseData);
         return responseData;
       } catch (error: any) {
-        console.error("Registration error:", error);
+        console.error("Registration failed");
         throw error;
       }
     },
@@ -221,7 +215,7 @@ function AuthProvider({ children }: { children: ReactNode }) {
       });
     },
     onError: (error: Error) => {
-      console.error('Registration error:', error);
+      console.error('Registration failed');
       
       // Fire a custom event that the auth page can listen for
       window.dispatchEvent(new CustomEvent('auth:register-error', { 
@@ -253,7 +247,7 @@ function AuthProvider({ children }: { children: ReactNode }) {
           throw new Error(errorText || "Logout failed");
         }
       } catch (error: any) {
-        console.error("Logout error:", error);
+        console.error("Logout failed");
         throw error;
       }
     },

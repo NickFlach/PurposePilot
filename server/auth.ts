@@ -73,11 +73,7 @@ export function setupAuth(app: Express) {
 
   app.post("/api/register", async (req, res, next) => {
     try {
-      console.log("Registration request received:", { 
-        username: req.body.username,
-        email: req.body.email,
-        displayName: req.body.displayName
-      });
+      console.log("Registration request received");
       
       // Check if username already exists
       const existingUsername = await storage.getUserByUsername(req.body.username);
@@ -98,7 +94,7 @@ export function setupAuth(app: Express) {
         ...req.body,
         password: await hashPassword(req.body.password),
       });
-      console.log("User created successfully:", { userId: user.id, username: user.username });
+      console.log(`User created successfully (ID: ${user.id})`);
 
       // Remove password from response
       const { password, ...safeUser } = user;
@@ -106,42 +102,42 @@ export function setupAuth(app: Express) {
       console.log("Logging in the new user");
       req.login(user, (err) => {
         if (err) {
-          console.error("Login error after registration:", err);
+          console.error("Login error after registration");
           return next(err);
         }
         console.log("User logged in successfully after registration");
         res.status(201).json(safeUser);
       });
     } catch (error) {
-      console.error("Registration error:", error);
+      console.error("Registration error occurred");
       next(error);
     }
   });
 
   app.post("/api/login", (req, res, next) => {
-    console.log("Login request received:", { username: req.body.username });
+    console.log("Login request received");
     
     passport.authenticate("local", (err: any, user: SelectUser | undefined, info: { message?: string }) => {
       if (err) {
-        console.error("Login authentication error:", err);
+        console.error("Login authentication error occurred");
         return next(err);
       }
       
       if (!user) {
-        console.log("Login failed:", info?.message || "Authentication failed");
+        console.log("Login failed: Authentication failed");
         return res.status(401).json({ message: info?.message || "Authentication failed" });
       }
       
       console.log("User authenticated successfully, processing login");
       req.login(user, (loginErr) => {
         if (loginErr) {
-          console.error("Session creation error during login:", loginErr);
+          console.error("Session creation error during login");
           return next(loginErr);
         }
         
         // Remove password from response
         const { password, ...safeUser } = user;
-        console.log("User logged in successfully:", { userId: user.id, username: user.username });
+        console.log(`User logged in successfully (ID: ${user.id})`);
         res.status(200).json(safeUser);
       });
     })(req, res, next);

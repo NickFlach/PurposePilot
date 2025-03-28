@@ -70,13 +70,13 @@ export default function AuthPage() {
   useEffect(() => {
     // Set up error listener for login
     const onLoginError = (event: CustomEvent) => {
-      console.log("Login mutation error detected:", event.detail);
+      // Don't log the details to avoid leaking sensitive info
       setLoginError(event.detail?.message || "Failed to login. Please check your credentials.");
     };
     
     // Set up error listener for registration
     const onRegisterError = (event: CustomEvent) => {
-      console.log("Registration mutation error detected:", event.detail);
+      // Don't log the details to avoid leaking sensitive info
       setRegisterError(event.detail?.message || "Failed to create account. Please try again.");
     };
     
@@ -93,18 +93,15 @@ export default function AuthPage() {
 
   // Submit handlers
   const onLoginSubmit = (values: z.infer<typeof loginSchema>) => {
-    console.log("Login form submitted with values:", values);
     // Clear previous errors
     setLoginError(null);
     loginMutation.mutate(values);
   };
 
   const onRegisterSubmit = (values: z.infer<typeof registerSchema>) => {
-    console.log("Submitting registration with values:", values);
-    
-    // Log any validation errors (if they exist)
+    // Log validation errors only (no sensitive data)
     if (Object.keys(registerForm.formState.errors).length > 0) {
-      console.error("Registration form validation errors:", registerForm.formState.errors);
+      console.error("Registration form has validation errors");
       return; // Don't submit if there are validation errors
     }
     
