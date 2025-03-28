@@ -165,18 +165,22 @@ function AuthProvider({ children }: { children: ReactNode }) {
   } = useMutation({
     mutationFn: async (userData: RegisterData): Promise<UserData> => {
       try {
+        console.log("Starting registration API call...");
         // Remove confirmPassword before sending to API
         const { confirmPassword, ...registerData } = userData;
 
+        console.log("Sending registration data to server:", registerData);
         const res = await fetch("/api/register", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(registerData),
           credentials: "include",
         });
+        console.log("Registration API response received, status:", res.status);
 
         if (!res.ok) {
           const errorText = await res.text();
+          console.log("Registration error response:", errorText);
           let errorMessage = "Registration failed";
 
           try {
@@ -185,6 +189,7 @@ function AuthProvider({ children }: { children: ReactNode }) {
               errorMessage = errorData.message;
             }
           } catch (e) {
+            console.error("Error parsing JSON error response:", e);
             // If JSON parsing fails, use the raw error text
             if (errorText) errorMessage = errorText;
           }
@@ -192,7 +197,10 @@ function AuthProvider({ children }: { children: ReactNode }) {
           throw new Error(errorMessage);
         }
 
-        return await res.json();
+        console.log("Registration successful, parsing response...");
+        const userData = await res.json();
+        console.log("Registration complete, user data:", userData);
+        return userData;
       } catch (error: any) {
         console.error("Registration error:", error);
         throw error;

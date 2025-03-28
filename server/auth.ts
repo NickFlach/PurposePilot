@@ -121,7 +121,7 @@ export function setupAuth(app: Express) {
   app.post("/api/login", (req, res, next) => {
     console.log("Login request received:", { username: req.body.username });
     
-    passport.authenticate("local", (err, user, info) => {
+    passport.authenticate("local", (err: any, user: User | undefined, info: { message?: string }) => {
       if (err) {
         console.error("Login authentication error:", err);
         return next(err);
