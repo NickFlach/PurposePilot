@@ -98,6 +98,8 @@ export interface IStorage {
   
   // Stripe methods
   updateUserStripeInfo(userId: number, stripeCustomerId: string, stripeSubscriptionId?: string): Promise<User>;
+  getUserSubscriptionByStripeSubscriptionId(stripeSubscriptionId: string): Promise<UserSubscription | undefined>;
+  updateUserSubscription(id: number, updates: Partial<UserSubscription>): Promise<UserSubscription>;
   
   // Session store
   sessionStore: any; // Using 'any' type to fix type issues
@@ -1108,6 +1110,23 @@ export class MemStorage implements IStorage {
     subscription.updatedAt = new Date();
     this.userSubscriptions.set(subscription.id, subscription);
     
+    return subscription;
+  }
+  
+  async getUserSubscriptionByStripeSubscriptionId(stripeSubscriptionId: string): Promise<UserSubscription | undefined> {
+    return Array.from(this.userSubscriptions.values()).find(
+      (sub) => sub.stripeSubscriptionId === stripeSubscriptionId
+    );
+  }
+  
+  async updateUserSubscription(id: number, updates: Partial<UserSubscription>): Promise<UserSubscription> {
+    const subscription = this.userSubscriptions.get(id);
+    if (!subscription) throw new Error(`Subscription with ID ${id} not found`);
+    
+    // Apply all updates to subscription object
+    Object.assign(subscription, updates);
+    
+    this.userSubscriptions.set(id, subscription);
     return subscription;
   }
 

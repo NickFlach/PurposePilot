@@ -352,4 +352,134 @@ export function registerSubscriptionRoutes(app: any) {
     // Return empty billing history
     res.json({ billingHistory: [] });
   });
+  
+  // Stripe webhook endpoint
+  app.post('/api/subscription/webhook', async (req: Request, res: Response) => {
+    if (!stripe) {
+      console.log('Stripe not initialized, skipping webhook');
+      return res.status(500).json({ message: "Stripe is not initialized" });
+    }
+    
+    try {
+      const sig = req.headers['stripe-signature'] as string;
+      
+      if (!sig) {
+        return res.status(400).json({ message: 'Missing Stripe signature' });
+      }
+      
+      // For development/testing, we can process the data directly
+      const event = req.body;
+      
+      // Handle the event
+      console.log(`Webhook received: ${event.type}`);
+      
+      switch (event.type) {
+        case 'checkout.session.completed': {
+          const session = event.data.object;
+          
+          // Extract user and plan details from metadata
+          const userId = parseInt(session.metadata.userId, 10);
+          const planId = parseInt(session.metadata.planId, 10);
+          
+          // Get plan information
+          const planTier = planId === 1 ? 'basic' : 
+                         planId === 2 ? 'mentor' : 
+                         planId === 3 ? 'premium' : 'free';
+          
+          // Update user's Stripe customer ID if needed
+          if (session.customer) {
+            // Get the user
+            const user = await storage.getUser(userId);
+            
+            if (user && !user.stripeCustomerId) {
+              await storage.updateUserStripeInfo(userId, session.customer);
+            }
+          }
+          
+          // Create subscription record
+          if (session.subscription) {
+            const subscription = await stripe.subscriptions.retrieve(session.subscription as string);
+            
+            // Calculate dates
+            const currentPeriodStart = new Date(subscription.current_period_start * 1000);
+            const currentPeriodEnd = new Date(subscription.current_period_end * 1000);
+            
+            // Create or update user subscription
+            await storage.createUserSubscription({
+              userId,
+              planId,
+              stripeSubscriptionId: subscription.id,
+              status: 'active',
+              currentPeriodStart,
+              currentPeriodEnd,
+              cancelAtPeriodEnd: subscription.cancel_at_period_end
+            });
+            
+            // Update user's subscription information
+            await storage.updateUser(userId, {
+              subscriptionTier: planTier,
+              subscriptionStatus: 'active',
+              subscriptionExpiresAt: currentPeriodEnd,
+              stripeSubscriptionId: subscription.id
+            });
+          }
+          
+          break;
+        }
+        case 'customer.subscription.updated': {
+          const subscription = event.data.object;
+          const stripeSubscriptionId = subscription.id;
+          
+          // Find the user subscription
+          const userSub = await storage.getUserSubscriptionByStripeSubscriptionId(stripeSubscriptionId);
+          
+          if (userSub) {
+            // Update subscription
+            await storage.updateUserSubscription(userSub.id, {
+              status: subscription.status,
+              currentPeriodEnd: new Date(subscription.current_period_end * 1000),
+              cancelAtPeriodEnd: subscription.cancel_at_period_end
+            });
+            
+            // Update user
+            await storage.updateUser(userSub.userId, {
+              subscriptionStatus: subscription.status,
+              subscriptionExpiresAt: new Date(subscription.current_period_end * 1000)
+            });
+          }
+          
+          break;
+        }
+        case 'customer.subscription.deleted': {
+          const subscription = event.data.object;
+          const stripeSubscriptionId = subscription.id;
+          
+          // Find the user subscription
+          const userSub = await storage.getUserSubscriptionByStripeSubscriptionId(stripeSubscriptionId);
+          
+          if (userSub) {
+            // Update subscription
+            await storage.updateUserSubscription(userSub.id, {
+              status: 'canceled'
+            });
+            
+            // Update user
+            await storage.updateUser(userSub.userId, {
+              subscriptionTier: 'free',
+              subscriptionStatus: 'inactive'
+            });
+          }
+          
+          break;
+        }
+        // Handle other events as needed
+      }
+      
+      // Return a response to acknowledge receipt of the event
+      res.json({ received: true });
+    } catch (err) {
+      console.error('Webhook error:', err);
+      res.status(400).send('Webhook error');
+    }
+  });
 }

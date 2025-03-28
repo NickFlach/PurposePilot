@@ -733,4 +733,27 @@ export class DatabaseStorage implements IStorage {
     
     return result[0];
   }
+  
+  async getUserSubscriptionByStripeSubscriptionId(stripeSubscriptionId: string): Promise<UserSubscription | undefined> {
+    const result = await db
+      .select()
+      .from(userSubscriptions)
+      .where(eq(userSubscriptions.stripeSubscriptionId, stripeSubscriptionId));
+    
+    return result[0];
+  }
+  
+  async updateUserSubscription(id: number, updates: Partial<UserSubscription>): Promise<UserSubscription> {
+    const result = await db
+      .update(userSubscriptions)
+      .set(updates)
+      .where(eq(userSubscriptions.id, id))
+      .returning();
+    
+    if (result.length === 0) {
+      throw new Error(`Subscription with ID ${id} not found`);
+    }
+    
+    return result[0];
+  }
 }

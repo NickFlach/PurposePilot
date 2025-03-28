@@ -28,6 +28,10 @@ export default function AuthPage() {
   const { user, loginMutation, registerMutation } = useAuth();
   const [activeTab, setActiveTab] = useState<string>("login");
   const [, setLocation] = useLocation();
+  
+  // Local form error states
+  const [loginError, setLoginError] = useState<string | null>(null);
+  const [registerError, setRegisterError] = useState<string | null>(null);
 
   // Login form
   const loginForm = useForm<z.infer<typeof loginSchema>>({
@@ -48,6 +52,7 @@ export default function AuthPage() {
       password: "",
       confirmPassword: "",
     },
+    mode: "onBlur", // Validate fields when they lose focus
   });
 
   // Redirect user when authentication state changes
@@ -60,23 +65,54 @@ export default function AuthPage() {
     };
     redirectIfAuthenticated();
   }, [user, setLocation]);
+  
+  // Listen for login and registration errors
+  useEffect(() => {
+    // Set up error listener for login
+    const onLoginError = (event: CustomEvent) => {
+      console.log("Login mutation error detected:", event.detail);
+      setLoginError(event.detail?.message || "Failed to login. Please check your credentials.");
+    };
+    
+    // Set up error listener for registration
+    const onRegisterError = (event: CustomEvent) => {
+      console.log("Registration mutation error detected:", event.detail);
+      setRegisterError(event.detail?.message || "Failed to create account. Please try again.");
+    };
+    
+    // Add event listeners
+    window.addEventListener('auth:login-error', onLoginError as EventListener);
+    window.addEventListener('auth:register-error', onRegisterError as EventListener);
+    
+    // Clean up to avoid memory leaks
+    return () => {
+      window.removeEventListener('auth:login-error', onLoginError as EventListener);
+      window.removeEventListener('auth:register-error', onRegisterError as EventListener);
+    };
+  }, []);
 
   // Submit handlers
-  const onLoginSubmit = async (values: z.infer<typeof loginSchema>) => {
-    try {
-      loginMutation.mutate(values);
-    } catch (error) {
-      console.error("Login error:", error);
-    }
+  const onLoginSubmit = (values: z.infer<typeof loginSchema>) => {
+    console.log("Login form submitted with values:", values);
+    // Clear previous errors
+    setLoginError(null);
+    loginMutation.mutate(values);
   };
 
-  const onRegisterSubmit = async (values: z.infer<typeof registerSchema>) => {
-    try {
-      console.log("Submitting registration with values:", values);
-      registerMutation.mutate(values);
-    } catch (error) {
-      console.error("Registration error in submit handler:", error);
+  const onRegisterSubmit = (values: z.infer<typeof registerSchema>) => {
+    console.log("Submitting registration with values:", values);
+    
+    // Log any validation errors (if they exist)
+    if (Object.keys(registerForm.formState.errors).length > 0) {
+      console.error("Registration form validation errors:", registerForm.formState.errors);
+      return; // Don't submit if there are validation errors
     }
+    
+    // Clear previous errors
+    setRegisterError(null);
+    
+    // Submit the registration
+    registerMutation.mutate(values);
   };
 
   // Redirect if already logged in
@@ -119,6 +155,11 @@ export default function AuthPage() {
               <CardContent>
                 <Form {...loginForm}>
                   <form onSubmit={loginForm.handleSubmit(onLoginSubmit)} className="space-y-4">
+                    {loginError && (
+                      <div className="bg-destructive/15 text-destructive text-sm p-3 rounded-md">
+                        {loginError}
+                      </div>
+                    )}
                     <FormField
                       control={loginForm.control}
                       name="username"
@@ -177,6 +218,11 @@ export default function AuthPage() {
               <CardContent>
                 <Form {...registerForm}>
                   <form onSubmit={registerForm.handleSubmit(onRegisterSubmit)} className="space-y-4">
+                    {registerError && (
+                      <div className="bg-destructive/15 text-destructive text-sm p-3 rounded-md">
+                        {registerError}
+                      </div>
+                    )}
                     <FormField
                       control={registerForm.control}
                       name="username"

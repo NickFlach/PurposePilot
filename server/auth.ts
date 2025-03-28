@@ -5,7 +5,7 @@ import session from "express-session";
 import { scrypt, randomBytes, timingSafeEqual } from "crypto";
 import { promisify } from "util";
 import { storage } from "./storage";
-import { User as SelectUser } from "@shared/schema";
+import { User as SelectUser, User } from "@shared/schema";
 
 declare global {
   namespace Express {
@@ -121,7 +121,7 @@ export function setupAuth(app: Express) {
   app.post("/api/login", (req, res, next) => {
     console.log("Login request received:", { username: req.body.username });
     
-    passport.authenticate("local", (err: any, user: User | undefined, info: { message?: string }) => {
+    passport.authenticate("local", (err: any, user: SelectUser | undefined, info: { message?: string }) => {
       if (err) {
         console.error("Login authentication error:", err);
         return next(err);

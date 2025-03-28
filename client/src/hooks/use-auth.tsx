@@ -150,6 +150,13 @@ function AuthProvider({ children }: { children: ReactNode }) {
       });
     },
     onError: (error: Error) => {
+      console.error("Login error in mutation:", error);
+      
+      // Fire a custom event that the auth page can listen for
+      window.dispatchEvent(new CustomEvent('auth:login-error', { 
+        detail: { message: error.message || "Invalid username or password" }
+      }));
+      
       toast({
         title: "Login failed",
         description: error.message || "Invalid username or password",
@@ -167,19 +174,19 @@ function AuthProvider({ children }: { children: ReactNode }) {
       try {
         console.log("Starting registration API call...");
         // Remove confirmPassword before sending to API
-        const { confirmPassword, ...registerData } = userData;
+        const { confirmPassword, ...registerData }: { confirmPassword: string, [key: string]: any } = userData;
 
         console.log("Sending registration data to server:", registerData);
-        const res = await fetch("/api/register", {
+        const response = await fetch("/api/register", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(registerData),
           credentials: "include",
         });
-        console.log("Registration API response received, status:", res.status);
+        console.log("Registration API response received, status:", response.status);
 
-        if (!res.ok) {
-          const errorText = await res.text();
+        if (!response.ok) {
+          const errorText = await response.text();
           console.log("Registration error response:", errorText);
           let errorMessage = "Registration failed";
 
@@ -198,9 +205,9 @@ function AuthProvider({ children }: { children: ReactNode }) {
         }
 
         console.log("Registration successful, parsing response...");
-        const userData = await res.json();
-        console.log("Registration complete, user data:", userData);
-        return userData;
+        const responseData = await response.json();
+        console.log("Registration complete, user data:", responseData);
+        return responseData;
       } catch (error: any) {
         console.error("Registration error:", error);
         throw error;
@@ -215,6 +222,12 @@ function AuthProvider({ children }: { children: ReactNode }) {
     },
     onError: (error: Error) => {
       console.error('Registration error:', error);
+      
+      // Fire a custom event that the auth page can listen for
+      window.dispatchEvent(new CustomEvent('auth:register-error', { 
+        detail: { message: error.message || "Could not create account" }
+      }));
+      
       toast({
         title: "Registration failed",
         description: error.message || "Could not create account",
