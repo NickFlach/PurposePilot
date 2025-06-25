@@ -59,8 +59,26 @@ export default function AuthPage() {
   useEffect(() => {
     const redirectIfAuthenticated = async () => {
       if (user) {
-        await new Promise(resolve => setTimeout(resolve, 100)); // Small delay to ensure state is settled
-        setLocation("/", { replace: true });
+        console.log("User is authenticated, redirecting...");
+        // Clear any existing errors when successfully authenticated
+        setLoginError(null);
+        setRegisterError(null);
+        // Increased delay to ensure cookies are saved and session is established
+        await new Promise(resolve => setTimeout(resolve, 800));
+        
+        // Improved redirect with a state check to prevent navigation issues
+        if (document.visibilityState === 'visible') {
+          console.log("Redirecting to home page...");
+          setLocation("/", { replace: true });
+        } else {
+          console.log("Tab not visible, scheduling redirect for when visible");
+          document.addEventListener('visibilitychange', function onceVisible() {
+            if (document.visibilityState === 'visible') {
+              document.removeEventListener('visibilitychange', onceVisible);
+              setLocation("/", { replace: true });
+            }
+          });
+        }
       }
     };
     redirectIfAuthenticated();

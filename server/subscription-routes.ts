@@ -136,16 +136,25 @@ export function registerSubscriptionRoutes(app: any) {
       let stripeCustomerId = user.stripeCustomerId;
       
       if (!stripeCustomerId) {
-        // Create a new customer
-        const customer = await stripe.customers.create({
-          email: user.email || '',
-          name: user.displayName || user.username,
-          metadata: {
-            userId: user.id.toString()
-          }
-        });
-        
-        stripeCustomerId = customer.id;
+        try {
+          // Create a new customer
+          const customer = await stripe.customers.create({
+            email: user.email || '',
+            name: user.displayName || user.username,
+            metadata: {
+              userId: user.id.toString()
+            }
+          });
+          
+          stripeCustomerId = customer.id;
+          
+          // Update user record with Stripe customer ID
+          await storage.updateUserStripeInfo(user.id, stripeCustomerId);
+          console.log(`Created and saved Stripe customer ID (${stripeCustomerId}) for user ${user.id}`);
+        } catch (err) {
+          console.error("Error creating Stripe customer:", err);
+          return res.status(500).json({ message: "Failed to create customer record" });
+        }
       }
       
       // Create a checkout session
@@ -362,13 +371,30 @@ export function registerSubscriptionRoutes(app: any) {
     
     try {
       const sig = req.headers['stripe-signature'] as string;
+      let event;
       
       if (!sig) {
         return res.status(400).json({ message: 'Missing Stripe signature' });
       }
       
-      // For development/testing, we can process the data directly
-      const event = req.body;
+      // Verify webhook signature if webhook secret is available
+      if (process.env.STRIPE_WEBHOOK_SECRET) {
+        try {
+          event = stripe.webhooks.constructEvent(
+            req.body,
+            sig,
+            process.env.STRIPE_WEBHOOK_SECRET
+          );
+          console.log("Webhook signature verified successfully");
+        } catch (err: any) {
+          console.error(`Webhook signature verification failed: ${err.message}`);
+          return res.status(400).json({ message: 'Webhook signature verification failed' });
+        }
+      } else {
+        // For development/testing without webhook secret, process the data directly
+        console.log("No webhook secret found, skipping signature verification");
+        event = req.body;
+      }
       
       // Handle the event
       console.log(`Webhook received: ${event.type}`);

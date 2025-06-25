@@ -73,16 +73,19 @@ function AuthProvider({ children }: { children: ReactNode }) {
   const { toast } = useToast();
 
   // User data query
-  const {
-    data: user,
-    error,
-    isLoading,
-  } = useQuery<UserData | null>({
+  const userQuery = useQuery<UserData | null>({
     queryKey: ["/api/user"],
     queryFn: async ({ queryKey }) => {
       try {
+        console.log("[Auth] Fetching user data...");
         const res = await fetch(queryKey[0] as string, {
           credentials: "include",
+          headers: {
+            'Accept': 'application/json',
+            'Cache-Control': 'no-cache, no-store, must-revalidate',
+            'Pragma': 'no-cache',
+            'Expires': '0'
+          }
         });
         
         if (res.status === 401) {
@@ -95,15 +98,26 @@ function AuthProvider({ children }: { children: ReactNode }) {
           throw new Error(`Error fetching user data: ${res.status} ${res.statusText}`);
         }
         
-        return await res.json();
+        const userData = await res.json();
+        if (!userData || !userData.id) {
+          console.log("[Auth] No valid user data returned despite 200 response");
+          return null;
+        }
+        
+        console.log("[Auth] User data retrieved successfully:", "User ID: " + userData.id);
+        return userData;
       } catch (error) {
         console.error("[Auth] Error in auth query function:", error);
         return null;
       }
     },
-    retry: false,
+    retry: 1,
     refetchOnWindowFocus: false,
+    staleTime: 5 * 60 * 1000, // 5 minutes
+    refetchInterval: 10 * 60 * 1000, // Refresh session every 10 minutes to prevent expiry
   });
+  
+  const user = userQuery.data;
 
   // Login mutation
   const {
@@ -143,7 +157,22 @@ function AuthProvider({ children }: { children: ReactNode }) {
       }
     },
     onSuccess: (userData: UserData) => {
+      console.log("[Auth] Login successful, setting user data");
+      
+      // Make sure we have valid data before proceeding
+      if (!userData || !userData.id) {
+        console.error("[Auth] Login response missing user ID");
+        throw new Error("Login successful but user data is incomplete");
+      }
+      
+      // Set the data in TanStack Query's cache
       queryClient.setQueryData(["/api/user"], userData);
+      
+      // Force refetch to ensure user data is fresh, but after a short delay
+      setTimeout(() => {
+        queryClient.invalidateQueries({ queryKey: ["/api/user"] });
+      }, 300);
+      
       toast({
         title: "Welcome back!",
         description: `You've successfully logged in as ${userData.displayName}`,
@@ -208,7 +237,22 @@ function AuthProvider({ children }: { children: ReactNode }) {
       }
     },
     onSuccess: (userData: UserData) => {
+      console.log("[Auth] Registration successful, setting user data");
+      
+      // Make sure we have valid data before proceeding
+      if (!userData || !userData.id) {
+        console.error("[Auth] Registration response missing user ID");
+        throw new Error("Registration successful but user data is incomplete");
+      }
+      
+      // Set the data in TanStack Query's cache
       queryClient.setQueryData(["/api/user"], userData);
+      
+      // Force refetch to ensure user data is fresh, but after a short delay
+      setTimeout(() => {
+        queryClient.invalidateQueries({ queryKey: ["/api/user"] });
+      }, 300);
+      
       toast({
         title: "Account created",
         description: "Your account has been successfully created!",
@@ -270,8 +314,8 @@ function AuthProvider({ children }: { children: ReactNode }) {
   // Create value object with simplified mutation interface
   const authValue: AuthContextType = {
     user: user ?? null,
-    isLoading,
-    error,
+    isLoading: userQuery.isLoading,
+    error: userQuery.error as Error | null,
     loginMutation: {
       mutate: loginMutate,
       isPending: isLoginPending
